@@ -1,0 +1,241 @@
+# ============================================================================
+# Example Graph: Multi-Step Research Pipeline
+# ============================================================================
+# Demonstrates a research workflow with parallel data gathering, sequential
+# analysis, condition-based branching, and result merging.
+#
+# Graph structure:
+#
+#   start → parallel(gather_web, gather_docs)
+#          → merge
+#          → analyze
+#          → condition(needs_deep_dive?)
+#             ├─ true  → deep_analysis → synthesize
+#             └─ false → synthesize
+#          → quality_check
+#          → end
+#
+# Nodes execute in topological order. Parallel branches run concurrently.
+# Condition nodes route based on upstream results.
+# ============================================================================
+
+graph:
+  id: "research_pipeline_v1"
+  name: "Multi-Step Research Pipeline"
+  description: >
+    End-to-end research workflow that gathers information from web and
+    document sources in parallel, analyzes findings, optionally performs
+    deep analysis when needed, and synthesizes a final report.
+
+  # Global graph settings
+  settings:
+    max_concurrent_nodes: 4
+    node_timeout_seconds: 120.0
+    graph_timeout_seconds: 600.0
+    retry_policy: "exponential_backoff"
+    max_retries: 3
+    on_failure: "continue_downstream"
+
+  # --- Agent definitions used by nodes ---
+  agents:
+    web_researcher:
+      type: "react"
+      model_preference: "claude.claude-sonnet-4-20250514"
+      max_steps: 15
+      token_budget: 40000
+      tools:
+        - web
+        - file_ops
+      system_prompt: |
+        You are a web researcher. Gather relevant information from online
+        sources. Focus on authoritative, up-to-date information.
+        Cite your sources.
+
+    doc_analyst:
+      type: "react"
+      model_preference: "openai.gpt-4o"
+      max_steps: 15
+      token_budget: 40000
+      tools:
+        - file_ops
+        - web
+      system_prompt: |
+        You are a document analyst. Read and analyze the provided documents.
+        Extract key findings, identify patterns, and note any contradictions.
+
+    deep_analyst:
+      type: "reflect"
+      model_preference: "claude.claude-sonnet-4-20250514"
+      max_steps: 25
+      token_budget: 80000
+      tools:
+        - file_ops
+        - web
+        - api
+      system_prompt: |
+        You are a deep analyst. Perform thorough analysis of complex topics.
+        Cross-reference multiple sources, evaluate credibility, and provide
+        nuanced insights. Reflect on your analysis before finalizing.
+
+    synthesizer:
+      type: "plan_execute"
+      model_preference: "claude.claude-sonnet-4-20250514"
+      max_steps: 20
+      token_budget: 60000
+      tools:
+        - file_ops
+      system_prompt: |
+        You are a research synthesizer. Combine findings from multiple
+        analysis stages into a coherent, well-structured report.
+        Highlight key insights, methodology, and recommendations.
+
+    quality_reviewer:
+      type: "reflect"
+      model_preference: "openai.gpt-4o"
+      max_steps: 10
+      token_budget: 30000
+      tools:
+        - file_ops
+      system_prompt: |
+        You are a quality reviewer. Evaluate the research output for:
+        - Accuracy and factual correctness
+        - Completeness of coverage
+        - Logical coherence
+        - Source credibility
+        Provide specific feedback and a quality score.
+
+  # --- Node definitions (execution units) ---
+  nodes:
+    start:
+      type: "entry"
+      next: ["parallel_gather"]
+
+    parallel_gather:
+      type: "parallel"
+      description: "Gather data from web and documents simultaneously"
+      branches:
+        gather_web:
+          agent: "web_researcher"
+          input_template: |
+            Research the following topic: ${graph.input.topic}
+            Focus on: ${graph.input.web_focus}
+          timeout_seconds: 120.0
+        gather_docs:
+          agent: "doc_analyst"
+          input_template: |
+            Analyze the provided documents for: ${graph.input.topic}
+            Documents: ${graph.input.document_paths}
+          timeout_seconds: 120.0
+      next: ["merge_results"]
+
+    merge_results:
+      type: "merge"
+      description: "Combine web and document findings"
+      strategy: "concatenate"
+      input_sources:
+        - node: "gather_web"
+          key: "web_findings"
+        - node: "gather_docs"
+          key: "doc_findings"
+      next: ["analyze"]
+
+    analyze:
+      type: "agent"
+      agent: "deep_analyst"
+      description: "Perform comprehensive analysis"
+      input_template: |
+        Analyze the following combined research data:
+
+        **Web Findings**:
+        ${nodes.merge_results.web_findings}
+
+        **Document Findings**:
+        ${nodes.merge_results.doc_findings}
+
+        Topic: ${graph.input.topic}
+      next: ["check_depth"]
+
+    check_depth:
+      type: "condition"
+      description: "Determine if deep-dive analysis is needed"
+      condition: |
+        Evaluate whether the analysis reveals complex, contested, or
+        multi-faceted findings that require deeper investigation.
+        Return "true" if deep analysis would significantly improve quality,
+        "false" otherwise.
+      input_template: |
+        Based on the following analysis, determine if deep-dive is needed:
+
+        ${nodes.analyze.output}
+
+        Consider: Are there contradictions? Is the topic highly complex?
+        Would additional investigation change the conclusions?
+      next:
+        true: ["deep_dive"]
+        false: ["synthesize"]
+
+    deep_dive:
+      type: "agent"
+      agent: "deep_analyst"
+      description: "Extended analysis for complex topics"
+      input_template: |
+        Perform a deep-dive analysis on the most complex or contested aspects:
+
+        ${nodes.analyze.output}
+
+        Focus on resolving contradictions and providing nuanced insights.
+        Cross-reference all available sources.
+      next: ["synthesize"]
+
+    synthesize:
+      type: "agent"
+      agent: "synthesizer"
+      description: "Combine all findings into a final report"
+      input_template: |
+        Synthesize all research findings into a comprehensive report.
+
+        **Primary Analysis**:
+        ${nodes.analyze.output}
+
+        **Deep Analysis** (if available):
+        ${nodes.deep_dive.output}
+
+        **Topic**: ${graph.input.topic}
+        **Target Audience**: ${graph.input.audience}
+      next: ["quality_check"]
+
+    quality_check:
+      type: "agent"
+      agent: "quality_reviewer"
+      description: "Review final output for quality"
+      input_template: |
+        Review the following research report for quality:
+
+        ${nodes.synthesize.output}
+
+        Score it on accuracy, completeness, coherence, and source quality.
+        Provide specific improvement suggestions.
+      next: ["end"]
+
+    end:
+      type: "exit"
+      output: "nodes.quality_check.output"
+
+  # --- Global inputs the graph expects ---
+  inputs:
+    topic:
+      type: "string"
+      required: true
+      description: "The research topic or question"
+    web_focus:
+      type: "string"
+      default: "general overview, recent developments, expert opinions"
+      description: "Specific focus areas for web research"
+    document_paths:
+      type: "array"
+      default: []
+      description: "Paths to documents for analysis"
+    audience:
+      type: "string"
+      default: "technical"
+      description: "Target audience for the report (technical, executive, general)"

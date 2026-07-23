@@ -1,0 +1,436 @@
+# ============================================================================
+# Model Provider Configurations
+# ============================================================================
+# Defines supported LLM providers, their model IDs, API endpoints, pricing,
+# and capability flags. Used by the agent runtime to select models and by the
+# eval pipeline to track costs.
+#
+# Environment variable references (${VAR_NAME}) are resolved at load time
+# by the ConfigManager's env-var expansion.
+# ============================================================================
+
+# --- Anthropic (Claude) ---
+claude:
+  claude-sonnet-4-20250514:
+    model_id: "claude-sonnet-4-20250514"
+    provider: "anthropic"
+    api_key_env: "${ANTHROPIC_API_KEY}"
+    base_url: "https://api.anthropic.com/v1"
+    max_context_window: 200000
+    cost_per_1k_input: 0.003
+    cost_per_1k_output: 0.015
+    capabilities:
+      - text_generation
+      - vision
+      - code_generation
+      - function_calling
+      - streaming
+    supports_streaming: true
+    supports_function_calling: true
+
+  claude-sonnet-4-20250514-thinking:
+    model_id: "claude-sonnet-4-20250514"
+    provider: "anthropic"
+    api_key_env: "${ANTHROPIC_API_KEY}"
+    base_url: "https://api.anthropic.com/v1"
+    max_context_window: 200000
+    cost_per_1k_input: 0.003
+    cost_per_1k_output: 0.015
+    capabilities:
+      - text_generation
+      - vision
+      - code_generation
+      - function_calling
+      - streaming
+    supports_streaming: true
+    supports_function_calling: true
+
+  claude-3-5-haiku-20241022:
+    model_id: "claude-3-5-haiku-20241022"
+    provider: "anthropic"
+    api_key_env: "${ANTHROPIC_API_KEY}"
+    base_url: "https://api.anthropic.com/v1"
+    max_context_window: 200000
+    cost_per_1k_input: 0.0008
+    cost_per_1k_output: 0.004
+    capabilities:
+      - text_generation
+      - vision
+      - code_generation
+      - function_calling
+      - streaming
+    supports_streaming: true
+    supports_function_calling: true
+
+# --- OpenAI ---
+openai:
+  gpt-4o:
+    model_id: "gpt-4o"
+    provider: "openai"
+    api_key_env: "${OPENAI_API_KEY}"
+    base_url: "https://api.openai.com/v1"
+    max_context_window: 128000
+    cost_per_1k_input: 0.0025
+    cost_per_1k_output: 0.01
+    capabilities:
+      - text_generation
+      - vision
+      - code_generation
+      - function_calling
+      - streaming
+      - embeddings
+    supports_streaming: true
+    supports_function_calling: true
+
+  gpt-4o-mini:
+    model_id: "gpt-4o-mini"
+    provider: "openai"
+    api_key_env: "${OPENAI_API_KEY}"
+    base_url: "https://api.openai.com/v1"
+    max_context_window: 128000
+    cost_per_1k_input: 0.00015
+    cost_per_1k_output: 0.0006
+    capabilities:
+      - text_generation
+      - vision
+      - code_generation
+      - function_calling
+      - streaming
+    supports_streaming: true
+    supports_function_calling: true
+
+  o3-mini:
+    model_id: "o3-mini"
+    provider: "openai"
+    api_key_env: "${OPENAI_API_KEY}"
+    base_url: "https://api.openai.com/v1"
+    max_context_window: 128000
+    cost_per_1k_input: 0.0011
+    cost_per_1k_output: 0.0044
+    capabilities:
+      - text_generation
+      - code_generation
+      - function_calling
+      - streaming
+    supports_streaming: true
+    supports_function_calling: true
+
+# --- Google (Gemini) ---
+gemini:
+  gemini-2.0-flash:
+    model_id: "gemini-2.0-flash"
+    provider: "google"
+    api_key_env: "${GOOGLE_API_KEY}"
+    base_url: "https://generativelanguage.googleapis.com/v1beta"
+    max_context_window: 1048576
+    cost_per_1k_input: 0.0001
+    cost_per_1k_output: 0.0004
+    capabilities:
+      - text_generation
+      - vision
+      - code_generation
+      - function_calling
+      - streaming
+    supports_streaming: true
+    supports_function_calling: true
+
+  gemini-2.5-pro:
+    model_id: "gemini-2.5-pro"
+    provider: "google"
+    api_key_env: "${GOOGLE_API_KEY}"
+    base_url: "https://generativelanguage.googleapis.com/v1beta"
+    max_context_window: 1048576
+    cost_per_1k_input: 0.00125
+    cost_per_1k_output: 0.01
+    capabilities:
+      - text_generation
+      - vision
+      - code_generation
+      - function_calling
+      - streaming
+    supports_streaming: true
+    supports_function_calling: true
+
+# --- Mistral ---
+mistral:
+  mistral-large-latest:
+    model_id: "mistral-large-latest"
+    provider: "mistral"
+    api_key_env: "${MISTRAL_API_KEY}"
+    base_url: "https://api.mistral.ai/v1"
+    max_context_window: 128000
+    cost_per_1k_input: 0.002
+    cost_per_1k_output: 0.006
+    capabilities:
+      - text_generation
+      - code_generation
+      - function_calling
+      - streaming
+    supports_streaming: true
+    supports_function_calling: true
+
+  mistral-small-latest:
+    model_id: "mistral-small-latest"
+    provider: "mistral"
+    api_key_env: "${MISTRAL_API_KEY}"
+    base_url: "https://api.mistral.ai/v1"
+    max_context_window: 128000
+    cost_per_1k_input: 0.001
+    cost_per_1k_output: 0.003
+    capabilities:
+      - text_generation
+      - code_generation
+      - function_calling
+      - streaming
+    supports_streaming: true
+    supports_function_calling: true
+
+# --- Meta (Llama via Together / HuggingFace) ---
+llama:
+  llama-3.1-405b:
+    model_id: "meta-llama/Meta-Llama-3.1-405B-Instruct-Turbo"
+    provider: "together"
+    api_key_env: "${TOGETHER_API_KEY}"
+    base_url: "https://api.together.xyz/v1"
+    max_context_window: 131072
+    cost_per_1k_input: 0.0035
+    cost_per_1k_output: 0.004
+    capabilities:
+      - text_generation
+      - code_generation
+      - streaming
+    supports_streaming: true
+    supports_function_calling: false
+
+  llama-3.1-70b:
+    model_id: "meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo"
+    provider: "together"
+    api_key_env: "${TOGETHER_API_KEY}"
+    base_url: "https://api.together.xyz/v1"
+    max_context_window: 131072
+    cost_per_1k_input: 0.00088
+    cost_per_1k_output: 0.00088
+    capabilities:
+      - text_generation
+      - code_generation
+      - streaming
+    supports_streaming: true
+    supports_function_calling: false
+
+# --- DeepSeek ---
+deepseek:
+  deepseek-chat:
+    model_id: "deepseek-chat"
+    provider: "deepseek"
+    api_key_env: "${DEEPSEEK_API_KEY}"
+    base_url: "https://api.deepseek.com/v1"
+    max_context_window: 64000
+    cost_per_1k_input: 0.00014
+    cost_per_1k_output: 0.00028
+    capabilities:
+      - text_generation
+      - code_generation
+      - function_calling
+      - streaming
+    supports_streaming: true
+    supports_function_calling: true
+
+  deepseek-coder:
+    model_id: "deepseek-coder"
+    provider: "deepseek"
+    api_key_env: "${DEEPSEEK_API_KEY}"
+    base_url: "https://api.deepseek.com/v1"
+    max_context_window: 128000
+    cost_per_1k_input: 0.00014
+    cost_per_1k_output: 0.00028
+    capabilities:
+      - text_generation
+      - code_generation
+      - streaming
+    supports_streaming: true
+    supports_function_calling: false
+
+# --- Qwen (Alibaba Cloud) ---
+qwen:
+  qwen-max:
+    model_id: "qwen-max"
+    provider: "qwen"
+    api_key_env: "${QWEN_API_KEY}"
+    base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    max_context_window: 32000
+    cost_per_1k_input: 0.004
+    cost_per_1k_output: 0.012
+    capabilities:
+      - text_generation
+      - code_generation
+      - function_calling
+      - streaming
+    supports_streaming: true
+    supports_function_calling: true
+
+  qwen-plus:
+    model_id: "qwen-plus"
+    provider: "qwen"
+    api_key_env: "${QWEN_API_KEY}"
+    base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    max_context_window: 131072
+    cost_per_1k_input: 0.0008
+    cost_per_1k_output: 0.002
+    capabilities:
+      - text_generation
+      - code_generation
+      - function_calling
+      - streaming
+    supports_streaming: true
+    supports_function_calling: true
+
+# --- Cohere ---
+cohere:
+  command-r-plus:
+    model_id: "command-r-plus"
+    provider: "cohere"
+    api_key_env: "${COHERE_API_KEY}"
+    base_url: "https://api.cohere.com/v2"
+    max_context_window: 128000
+    cost_per_1k_input: 0.003
+    cost_per_1k_output: 0.015
+    capabilities:
+      - text_generation
+      - code_generation
+      - function_calling
+      - streaming
+      - embeddings
+    supports_streaming: true
+    supports_function_calling: true
+
+  command-r:
+    model_id: "command-r"
+    provider: "cohere"
+    api_key_env: "${COHERE_API_KEY}"
+    base_url: "https://api.cohere.com/v2"
+    max_context_window: 128000
+    cost_per_1k_input: 0.00015
+    cost_per_1k_output: 0.0006
+    capabilities:
+      - text_generation
+      - code_generation
+      - function_calling
+      - streaming
+      - embeddings
+    supports_streaming: true
+    supports_function_calling: true
+
+# --- xAI (Grok) ---
+grok:
+  grok-2:
+    model_id: "grok-2"
+    provider: "xai"
+    api_key_env: "${XAI_API_KEY}"
+    base_url: "https://api.x.ai/v1"
+    max_context_window: 131072
+    cost_per_1k_input: 0.002
+    cost_per_1k_output: 0.01
+    capabilities:
+      - text_generation
+      - vision
+      - code_generation
+      - function_calling
+      - streaming
+    supports_streaming: true
+    supports_function_calling: true
+
+  grok-3:
+    model_id: "grok-3"
+    provider: "xai"
+    api_key_env: "${XAI_API_KEY}"
+    base_url: "https://api.x.ai/v1"
+    max_context_window: 131072
+    cost_per_1k_input: 0.003
+    cost_per_1k_output: 0.015
+    capabilities:
+      - text_generation
+      - vision
+      - code_generation
+      - function_calling
+      - streaming
+    supports_streaming: true
+    supports_function_calling: true
+
+# --- Together AI (multi-model hosting) ---
+together:
+  mixtral-8x22b:
+    model_id: "mistralai/Mixtral-8x22B-Instruct-v0.1"
+    provider: "together"
+    api_key_env: "${TOGETHER_API_KEY}"
+    base_url: "https://api.together.xyz/v1"
+    max_context_window: 65536
+    cost_per_1k_input: 0.0012
+    cost_per_1k_output: 0.0012
+    capabilities:
+      - text_generation
+      - code_generation
+      - streaming
+    supports_streaming: true
+    supports_function_calling: false
+
+  qwen-72b:
+    model_id: "Qwen/Qwen2.5-72B-Instruct-Turbo"
+    provider: "together"
+    api_key_env: "${TOGETHER_API_KEY}"
+    base_url: "https://api.together.xyz/v1"
+    max_context_window: 131072
+    cost_per_1k_input: 0.0012
+    cost_per_1k_output: 0.0012
+    capabilities:
+      - text_generation
+      - code_generation
+      - streaming
+    supports_streaming: true
+    supports_function_calling: false
+
+# --- Ollama (local / self-hosted) ---
+ollama:
+  llama3.1:
+    model_id: "llama3.1"
+    provider: "ollama"
+    api_key_env: ""
+    base_url: "${OLLAMA_BASE_URL:http://localhost:11434}"
+    max_context_window: 131072
+    cost_per_1k_input: 0.0
+    cost_per_1k_output: 0.0
+    capabilities:
+      - text_generation
+      - code_generation
+      - streaming
+    supports_streaming: true
+    supports_function_calling: false
+
+  codellama:
+    model_id: "codellama"
+    provider: "ollama"
+    api_key_env: ""
+    base_url: "${OLLAMA_BASE_URL:http://localhost:11434}"
+    max_context_window: 16384
+    cost_per_1k_input: 0.0
+    cost_per_1k_output: 0.0
+    capabilities:
+      - text_generation
+      - code_generation
+      - streaming
+    supports_streaming: true
+    supports_function_calling: false
+
+  qwen2.5-coder:
+    model_id: "qwen2.5-coder"
+    provider: "ollama"
+    api_key_env: ""
+    base_url: "${OLLAMA_BASE_URL:http://localhost:11434}"
+    max_context_window: 131072
+    cost_per_1k_input: 0.0
+    cost_per_1k_output: 0.0
+    capabilities:
+      - text_generation
+      - code_generation
+      - streaming
+    supports_streaming: true
+    supports_function_calling: false

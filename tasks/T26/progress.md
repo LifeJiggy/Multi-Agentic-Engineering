@@ -1,0 +1,33 @@
+## §1 Task identity
+- task_id: T26
+- short summary: Add 4 Mermaid-annotated markdown docs and 4 production Python files to the token_optimization module
+
+## §2 Subagent intent
+Create comprehensive documentation and new implementation files for the token optimization module at `src/token_optimization/`. Specifically: 4 `.md` files (ARCHITECTURE.md, OPTIMIZATION_STRATEGIES.md, API_REFERENCE.md, COST_ANALYSIS.md) each containing Mermaid diagrams, and 4 `.py` files (deduplication.py, token_profiler.py, adaptive_compression.py, cost_optimizer.py) each approximately 400-600 lines of production code with type hints, docstrings, and logging.
+
+## §3 Files and code sections
+- `src/token_optimization/ARCHITECTURE.md`: Created with Mermaid class diagram of all 10 components (counter, compressor, cache, budget, estimator, optimizer, dedup, profiler, adaptive compressor, cost optimizer), data flow diagram showing token tracking through request lifecycle, cost optimization pipeline, thread safety model, module dependencies, configuration hierarchy, error handling strategy, and performance characteristics table
+- `src/token_optimization/OPTIMIZATION_STRATEGIES.md`: Created with 15 Mermaid diagrams including strategy taxonomy flowchart, per-strategy flowcharts (summarization, sliding window, importance-based, hybrid, adaptive), before/after token usage diagrams, caching strategy diagram with hit rate impact table, budget strategy flowchart with enforcement modes, model routing decision tree, strategy selection decision tree, cumulative savings table, quality preservation flowchart, and performance benchmarks
+- `src/token_optimization/API_REFERENCE.md`: Created with Mermaid class diagram showing all public methods for 10 classes, constructor parameter tables, method signature documentation with code examples, enum reference tables, convenience function reference, configuration examples (basic setup, custom pricing, budget callbacks, full integration pipeline)
+- `src/token_optimization/COST_ANALYSIS.md`: Created with 11 Mermaid diagrams including xychart cost breakdown by model, provider comparison table, cost tier visualization, cost estimation workflow flowchart, daily budget allocation diagram, rolling window budget, ROI analysis framework with calculation formula, savings tracking code, cost forecasting with trend analysis, task-to-model routing matrix, cost-quality tradeoff chart, monitoring dashboard metrics, and cost anomaly detection flowchart
+- `src/token_optimization/deduplication.py`: 557 lines — SemanticDedup with SHA-256 exact hash matching, character n-gram Jaccard semantic similarity, embedding-based candidate retrieval via n-gram index, response clustering with Union-Find-like approach, DedupResult/DedupCluster/DedupStats dataclasses, export/import index for persistence, configurable similarity threshold, LRU eviction at max capacity, and factory function `create_dedup()`
+- `src/token_optimization/token_profiler.py`: 605 lines — TokenProfiler with RequestContext lifecycle (start/record/end), 10 ComponentType enum values for granular tracking, Bottleneck identification with severity levels, OptimizationSuggestion generation (token reduction, overhead reduction, output optimization, system prompt optimization, few-shot optimization), ProfileReport with efficiency scoring, model usage aggregation, JSON export, and factory function
+- `src/token_optimization/adaptive_compression.py`: 771 lines — AdaptiveCompressor with 8 ContentType detection (code, technical, narrative, conversational, data, instruction, mixed, unknown), 5 CompressionLevel tiers, ContentAnalysis with importance/complexity/information-density scoring, content-type-specific compression (code comment removal, narrative extractive summarization, instruction header preservation, data row limiting, technical definition preservation), quality assessment with rollback on degradation, conversation compression preserving system messages and tail, and TECHNICAL_TERMS/IMPORTANCE_KEYWORDS constants
+- `src/token_optimization/cost_optimizer.py`: 755 lines — CostOptimizer with TaskType enum (10 types), RoutingConstraints/RoutingRecommendation dataclasses, 4 OptimizationPriority modes (cost, quality, balanced, speed), composite routing score computation, BudgetAllocation with optimize_allocation based on actual usage, CostForecast with growth-adjusted projections and confidence intervals, SavingsRecord/SavingsReport with per-model/per-strategy breakdown, UsageTrend analysis via linear regression with R-squared confidence, DEFAULT_MODEL_QUALITY/DEFAULT_MODEL_COST/TASK_MODEL_PREFERENCES constants, and batch routing with budget constraint
+
+## §4 Verbatim commands
+No commands were run — all work was file creation via the Write tool. Files verified with:
+```
+Get-ChildItem "src\token_optimization\*.py" | ForEach-Object { "{0}: {1} lines" -f $_.Name, (Get-Content $_.FullName | Measure-Object -Line).Lines }
+Get-ChildItem "src\token_optimization\*.md" | ForEach-Object { $mermaidCount = (Select-String -Path $_.FullName -Pattern "```mermaid").Count; "{0}: {1} Mermaid diagrams" -f $_.Name, $mermaidCount }
+```
+
+## §5 Outcome and discoveries
+- Outcome (success): All 8 files created successfully. 4 markdown files contain 33 Mermaid diagrams total. 4 Python files total 2,688 lines with full type hints, docstrings, and logging. Python files slightly exceeded the 400-600 line target (adaptive_compression.py at 771, cost_optimizer.py at 755) due to comprehensive content-type-specific compression logic and full cost forecasting implementation.
+- Discoveries that may matter for other tasks:
+  - The existing module has 6 core files (counter.py, compressor.py, cache.py, budget.py, estimator.py, optimizer.py) totaling ~4,000 lines — the 4 new files add ~2,700 lines of extended functionality
+  - counter.py uses `threading.RLock()` for thread safety and Welford's algorithm for running stats — new files follow the same pattern
+  - The `__init__.py` exports all public symbols from core modules but does NOT yet export the 4 new modules — consumers must import directly from submodules
+  - Model pricing data in estimator.py covers 20+ models across OpenAI, Anthropic, Google, Meta, Mistral, DeepSeek, Alibaba, and Cohere — cost_optimizer.py uses a simplified cost_per_1k average for routing decisions
+  - The semantic cache in cache.py uses character n-gram Jaccard similarity (no external dependencies) — deduplication.py uses a similar approach with embedding vectors for richer matching
+  - All modules are fully independent with no circular imports — they share only the convention of `threading.RLock()` and `logging.getLogger(__name__)`

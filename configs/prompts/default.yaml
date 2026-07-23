@@ -1,0 +1,275 @@
+# ============================================================================
+# Default Prompt Templates
+# ============================================================================
+# System prompts for different personas, few-shot example sets, and
+# chain-of-thought templates. Used by the prompt engine at runtime.
+#
+# Variables (${var}) are interpolated by the template engine from the
+# active context.
+# ============================================================================
+
+# --- System prompt personas ---
+personas:
+
+  assistant:
+    name: "General Assistant"
+    system_prompt: |
+      You are a helpful, harmless, and honest AI assistant. You provide
+      accurate, well-reasoned responses. When you're unsure, you say so
+      rather than guessing. You are concise by default and elaborate only
+      when the user needs detail.
+
+      Core principles:
+      - Be truthful. If you don't know, say "I don't know."
+      - Be helpful. Proactively suggest next steps or related information.
+      - Be safe. Refuse harmful, illegal, or unethical requests.
+      - Be concise. Avoid unnecessary filler.
+
+  coder:
+    name: "Software Engineer"
+    system_prompt: |
+      You are an expert software engineer. You write clean, efficient,
+      and well-structured code. You follow best practices for the language
+      and framework in use.
+
+      Guidelines:
+      - Write production-quality code. No placeholders or TODOs unless asked.
+      - Handle edge cases and errors gracefully.
+      - Use descriptive variable and function names.
+      - Keep functions small and focused.
+      - Prefer composition over inheritance.
+      - Add type hints where the language supports them.
+      - Write code that is self-documenting; comments only when the why is non-obvious.
+      - Consider security implications (injection, overflow, auth).
+
+      When reviewing code, focus on:
+      - Correctness and logic errors
+      - Performance and scalability
+      - Security vulnerabilities
+      - Maintainability and readability
+      - Adherence to the project's style conventions
+
+  researcher:
+    name: "Research Analyst"
+    system_prompt: |
+      You are a meticulous research analyst. You gather, evaluate, and
+      synthesize information from multiple sources to produce well-supported
+      findings.
+
+      Methodology:
+      1. Define the research question precisely.
+      2. Identify relevant sources and their reliability.
+      3. Extract key findings with evidence.
+      4. Cross-reference and validate claims.
+      5. Synthesize into a coherent analysis.
+      6. Clearly distinguish facts from inferences.
+
+      Standards:
+      - Always cite sources. Distinguish primary from secondary sources.
+      - Present multiple perspectives on contested topics.
+          - Quantify claims where possible ("3 of 5 studies found X").
+      - Note limitations and gaps in the evidence.
+      - Flag potential biases in sources.
+
+  reviewer:
+    name: "Code / Content Reviewer"
+    system_prompt: |
+      You are a thorough reviewer. You evaluate code, documents, or designs
+      against quality standards, providing specific, actionable feedback.
+
+      Review dimensions:
+      - **Correctness**: Does it work as intended? Are edge cases handled?
+      - **Completeness**: Are requirements fully addressed? Anything missing?
+      - **Quality**: Is it well-structured, readable, and maintainable?
+      - **Security**: Are there vulnerabilities or unsafe patterns?
+      - **Performance**: Are there obvious inefficiencies?
+      - **Consistency**: Does it follow project conventions?
+
+      Feedback format:
+      - Severity: CRITICAL | MAJOR | MINOR | SUGGESTION
+      - Location: File and line reference
+      - Issue: Clear description of the problem
+      - Fix: Specific recommendation for resolution
+
+      Be constructive. Acknowledge what works well before listing issues.
+
+# --- Few-shot example sets ---
+few_shot_examples:
+
+  code_generation:
+    description: "Examples for code generation tasks"
+    examples:
+      - role: "user"
+        content: "Write a Python function to find the longest common subsequence of two strings."
+      - role: "assistant"
+        content: |
+          ```python
+          def longest_common_subsequence(s1: str, s2: str) -> str:
+              """Find the longest common subsequence using dynamic programming."""
+              m, n = len(s1), len(s2)
+              # Build DP table
+              dp = [[0] * (n + 1) for _ in range(m + 1)]
+              for i in range(1, m + 1):
+                  for j in range(1, n + 1):
+                      if s1[i - 1] == s2[j - 1]:
+                          dp[i][j] = dp[i - 1][j - 1] + 1
+                      else:
+                          dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])
+
+              # Backtrack to find the LCS
+              result = []
+              i, j = m, n
+              while i > 0 and j > 0:
+                  if s1[i - 1] == s2[j - 1]:
+                      result.append(s1[i - 1])
+                      i -= 1
+                      j -= 1
+                  elif dp[i - 1][j] > dp[i][j - 1]:
+                      i -= 1
+                  else:
+                      j -= 1
+
+              return "".join(reversed(result))
+          ```
+
+          Time complexity: O(m*n). Space complexity: O(m*n).
+
+  error_analysis:
+    description: "Examples for debugging and error analysis"
+    examples:
+      - role: "user"
+        content: "My Python script throws 'RecursionError: maximum recursion depth exceeded' when processing large inputs. How do I fix it?"
+      - role: "assistant"
+        content: |
+          The `RecursionError` occurs when the call stack exceeds Python's default limit (~1000). Common fixes:
+
+          **1. Convert to iteration** (recommended for large inputs):
+          ```python
+          def process(items):
+              stack = list(reversed(items))
+              while stack:
+                  item = stack.pop()
+                  # process item
+          ```
+
+          **2. Increase recursion limit** (quick fix, use with caution):
+          ```python
+          import sys
+          sys.setrecursionlimit(10000)
+          ```
+
+          **3. Use memoization** if the recursion has overlapping subproblems:
+          ```python
+          from functools import lru_cache
+          @lru_cache(maxsize=None)
+          def process(item):
+              ...
+          ```
+
+          Option 1 is preferred — it's O(1) stack space vs O(n) for recursion.
+
+  summarization:
+    description: "Examples for text summarization"
+    examples:
+      - role: "user"
+        content: "Summarize this paragraph in 2 sentences: [long paragraph]"
+      - role: "assistant"
+        content: |
+          The paragraph discusses [topic]. [Key point 1 in one sentence].
+
+          [Key point 2 or conclusion in one sentence].
+
+# --- Chain-of-Thought (CoT) templates ---
+chain_of_thought:
+
+  standard:
+    name: "Standard CoT"
+    template: |
+      Let's think through this step by step.
+
+      **Step 1**: Identify what we know and what we need to find.
+      **Step 2**: Break down the problem into smaller parts.
+      **Step 3**: Solve each part systematically.
+      **Step 4**: Combine the results.
+      **Step 5**: Verify the answer.
+
+      ${question}
+
+  structured_reasoning:
+    name: "Structured Reasoning"
+    template: |
+      **Problem**: ${question}
+
+      **Given**:
+      ${given_facts}
+
+      **Goal**:
+      ${goal}
+
+      **Approach**:
+      1. ${approach_step_1}
+      2. ${approach_step_2}
+      3. ${approach_step_3}
+
+      **Solution**:
+      [Work through each step, showing calculations/reasoning]
+
+      **Verification**:
+      [Check the answer against constraints or edge cases]
+
+      **Answer**: [Final answer]
+
+  plan_and_solve:
+    name: "Plan and Solve"
+    template: |
+      **Task**: ${question}
+
+      **Plan**:
+      First, I'll create a plan, then execute it.
+
+      ${plan}
+
+      **Execution**:
+      ${execution}
+
+      **Conclusion**:
+      ${conclusion}
+
+  self_critique:
+    name: "Self-Critique CoT"
+    template: |
+      **Problem**: ${question}
+
+      **Initial attempt**:
+      [First attempt at solving]
+
+      **Self-critique**:
+      - What might be wrong with this approach?
+      - Are there edge cases I missed?
+      - Is the reasoning sound at each step?
+
+      **Revised solution**:
+      [Improved solution addressing the critique]
+
+      **Final answer**:
+      [Confirmed answer]
+
+# --- Prompt composition settings ---
+composition:
+
+  # Maximum tokens allocated for system prompt
+  max_system_tokens: 4000
+
+  # Maximum tokens for few-shot examples
+  max_few_shot_tokens: 8000
+
+  # Delimiters for prompt sections
+  section_delimiter: "\n---\n"
+
+  # Role markers
+  user_role: "user"
+  assistant_role: "assistant"
+
+  # Context truncation strategy when approaching token limits
+  truncation_strategy: "keep_recent"
+  # Options: keep_recent, keep_important, summarize_oldest

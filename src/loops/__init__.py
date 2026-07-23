@@ -1,0 +1,120 @@
+"""Loop module for the Multi-Agent Engineering System.
+
+Provides loop engineering with core engine, state machine, checkpoints,
+observers, cost tracking, policies, and reusable loop templates.
+"""
+
+from .engine import (
+    LoopEngine,
+    LoopConfig,
+    LoopResult,
+    LoopTerminationReason,
+    StepResult,
+    StepOutcome,
+    StepFunction,
+    TerminationCondition,
+    SimpleEventHandler,
+    run_simple_loop,
+    run_with_retry,
+    create_loop_factory,
+)
+from .state_machine import (
+    LoopStateMachine,
+    LoopState,
+    TransitionResult,
+    TransitionRecord,
+    GuardFunction,
+    TransitionHook,
+    StateMachineError,
+    InvalidTransitionError,
+    GuardBlockedError,
+    AsyncGuardBuilder,
+)
+from .checkpoint import (
+    CheckpointManager,
+    Checkpoint,
+    CheckpointMetadata,
+    CheckpointBackend,
+    CheckpointStatus,
+    CheckpointError,
+    CheckpointNotFoundError,
+    CheckpointStorageError,
+)
+from .observer import (
+    LoopObserver,
+    ChildLoopObserver,
+    CompositeObserver,
+    LoopEvent,
+    EventType,
+    EventSeverity,
+    EventFilter,
+    StepTimelineEntry,
+    PerformanceMetrics,
+)
+from .cost_tracker import (
+    LoopCostTracker,
+    TokenUsage,
+    ModelPricing,
+    StepCost,
+    BudgetConfig,
+    BudgetAlert,
+    BudgetAlertLevel,
+    CostCategory,
+    create_cost_tracker_with_defaults,
+)
+
+__all__ = [
+    # Engine
+    "LoopEngine",
+    "LoopConfig",
+    "LoopResult",
+    "LoopTerminationReason",
+    "StepResult",
+    "StepOutcome",
+    "StepFunction",
+    "TerminationCondition",
+    "SimpleEventHandler",
+    "run_simple_loop",
+    "run_with_retry",
+    "create_loop_factory",
+    # State Machine
+    "LoopStateMachine",
+    "LoopState",
+    "TransitionResult",
+    "TransitionRecord",
+    "GuardFunction",
+    "TransitionHook",
+    "StateMachineError",
+    "InvalidTransitionError",
+    "GuardBlockedError",
+    "AsyncGuardBuilder",
+    # Checkpoint
+    "CheckpointManager",
+    "Checkpoint",
+    "CheckpointMetadata",
+    "CheckpointBackend",
+    "CheckpointStatus",
+    "CheckpointError",
+    "CheckpointNotFoundError",
+    "CheckpointStorageError",
+    # Observer
+    "LoopObserver",
+    "ChildLoopObserver",
+    "CompositeObserver",
+    "LoopEvent",
+    "EventType",
+    "EventSeverity",
+    "EventFilter",
+    "StepTimelineEntry",
+    "PerformanceMetrics",
+    # Cost Tracker
+    "LoopCostTracker",
+    "TokenUsage",
+    "ModelPricing",
+    "StepCost",
+    "BudgetConfig",
+    "BudgetAlert",
+    "BudgetAlertLevel",
+    "CostCategory",
+    "create_cost_tracker_with_defaults",
+]

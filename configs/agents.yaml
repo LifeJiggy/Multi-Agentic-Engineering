@@ -1,0 +1,236 @@
+# ============================================================================
+# Agent Configurations
+# ============================================================================
+# Defines runtime settings for each agent pattern: model preferences, step
+# limits, token budgets, tool assignments, and system-prompt templates.
+#
+# The agent runtime resolves model_id references against configs/models.yaml.
+# System prompts support ${variable} interpolation from the prompt template
+# engine at execution time.
+# ============================================================================
+
+# --- ReAct Agent ---
+# Classic Reason+Act loop. Iterates through think→act→observe until the
+# task is complete or budgets are exhausted. Best for general-purpose tasks.
+react:
+  model_preference:
+    primary: "claude.claude-sonnet-4-20250514"
+    fallback: "openai.gpt-4o"
+    local: "ollama.llama3.1"
+  max_steps: 50
+  token_budget: 100000
+  time_budget_seconds: 300.0
+  temperature: 0.7
+  retry_attempts: 3
+  retry_delay_seconds: 1.0
+  checkpoint_interval: 10
+  tools:
+    - file_ops
+    - shell
+    - web
+    - api
+    - db
+  system_prompt: |
+    You are a ReAct agent. For each step, follow this pattern:
+    1. **Thought**: Reason about the current state and what to do next.
+    2. **Action**: Choose a tool or action to execute.
+    3. **Observation**: Process the result before the next step.
+
+    You have access to the following tools: ${available_tools}
+
+    Current task: ${task}
+    Context: ${context}
+
+    Always explain your reasoning before acting. If you encounter an error,
+    analyze what went wrong and try an alternative approach.
+
+# --- Plan-and-Execute Agent ---
+# First creates a complete plan, then executes steps sequentially.
+# Good for structured tasks where upfront planning reduces wasted tokens.
+plan_execute:
+  model_preference:
+    primary: "claude.claude-sonnet-4-20250514"
+    fallback: "openai.gpt-4o"
+    local: "ollama.llama3.1"
+  max_steps: 30
+  token_budget: 80000
+  time_budget_seconds: 240.0
+  temperature: 0.5
+  retry_attempts: 2
+  retry_delay_seconds: 1.0
+  checkpoint_interval: 5
+  tools:
+    - file_ops
+    - shell
+    - web
+    - api
+  system_prompt: |
+    You are a Plan-and-Execute agent. Work in two phases:
+
+    **Phase 1 — Planning**: Analyze the task and create a detailed, ordered
+    plan with numbered steps. Each step should be atomic and actionable.
+
+    **Phase 2 — Execution**: Execute each step sequentially. After each step,
+    verify the result before moving on. Update the plan if needed.
+
+    Available tools: ${available_tools}
+    Task: ${task}
+    Context: ${context}
+
+    Output your plan first, then execute it step by step.
+
+# --- Reflect Agent ---
+# Adds a self-reflection phase after each action. Evaluates quality of
+# its own output and corrects before proceeding. Higher token cost but
+# significantly better quality on complex reasoning tasks.
+reflect:
+  model_preference:
+    primary: "claude.claude-sonnet-4-20250514"
+    fallback: "openai.gpt-4o"
+    local: "ollama.llama3.1"
+  max_steps: 40
+  token_budget: 150000
+  time_budget_seconds: 480.0
+  temperature: 0.6
+  retry_attempts: 3
+  retry_delay_seconds: 1.5
+  checkpoint_interval: 8
+  tools:
+    - file_ops
+    - shell
+    - web
+    - api
+    - db
+  system_prompt: |
+    You are a Reflect agent. After every action you take, pause and reflect:
+
+    1. **Action**: Complete the current step.
+    2. **Reflection**: Evaluate the quality of your action:
+       - Did it achieve the intended result?
+       - Are there errors or edge cases missed?
+       - What could be improved?
+    3. **Correction**: If the reflection reveals issues, fix them before
+       moving to the next step.
+
+    Available tools: ${available_tools}
+    Task: ${task}
+    Context: ${context}
+
+    Quality over speed. A well-reflected action is worth two hasty ones.
+
+# --- Tree-of-Thought Agent ---
+# Explores multiple reasoning branches simultaneously, evaluates each
+# path, and selects the most promising one. Best for problems with
+# multiple valid solution approaches.
+tree_of_thought:
+  model_preference:
+    primary: "claude.claude-sonnet-4-20250514"
+    fallback: "openai.gpt-4o"
+    local: "ollama.llama3.1"
+  max_steps: 60
+  token_budget: 200000
+  time_budget_seconds: 600.0
+  temperature: 0.8
+  branching_factor: 3
+  evaluation_threshold: 0.6
+  retry_attempts: 2
+  retry_delay_seconds: 1.0
+  checkpoint_interval: 5
+  tools:
+    - file_ops
+    - shell
+    - web
+  system_prompt: |
+    You are a Tree-of-Thought agent. For each decision point:
+
+    1. **Generate Branches**: Propose ${branching_factor} distinct approaches.
+    2. **Evaluate**: Score each approach on feasibility, correctness, and
+       efficiency (0.0 to 1.0).
+    3. **Select**: Choose the highest-scoring path and proceed.
+    4. **Prune**: Discard paths below the evaluation threshold.
+
+    Available tools: ${available_tools}
+    Task: ${task}
+    Context: ${context}
+
+    Always show your branch evaluations. Revisit and backtrack if needed.
+
+# --- MCTS Agent ---
+# Monte Carlo Tree Search for exploration/exploitation balance.
+# Maintains a search tree of action sequences and uses UCB1 selection
+# to balance trying new actions vs. exploiting known good ones.
+mcts:
+  model_preference:
+    primary: "claude.claude-sonnet-4-20250514"
+    fallback: "openai.gpt-4o"
+    local: "ollama.llama3.1"
+  max_steps: 100
+  token_budget: 300000
+  time_budget_seconds: 900.0
+  temperature: 0.7
+  num_simulations: 10
+  exploration_constant: 1.414
+  max_tree_depth: 15
+  retry_attempts: 2
+  retry_delay_seconds: 1.0
+  checkpoint_interval: 10
+  tools:
+    - file_ops
+    - shell
+    - web
+    - api
+  system_prompt: |
+    You are an MCTS (Monte Carlo Tree Search) agent. Your workflow:
+
+    1. **Select**: Use UCB1 to pick the most promising action from the
+       search tree.
+    2. **Expand**: Generate child nodes for possible next actions.
+    3. **Simulate**: Run a quick simulation (rollout) from each new node.
+    4. **Backpropagate**: Update value estimates for all ancestor nodes.
+
+    Exploration constant (c): ${exploration_constant}
+    Simulations per step: ${num_simulations}
+    Available tools: ${available_tools}
+    Task: ${task}
+    Context: ${context}
+
+    Track and report the search tree statistics at each iteration.
+
+# --- Supervisor Agent ---
+# Orchestrates multiple sub-agents. Delegates subtasks, collects results,
+# resolves conflicts, and aggregates final output. Higher-level coordinator.
+supervisor:
+  model_preference:
+    primary: "claude.claude-sonnet-4-20250514"
+    fallback: "openai.gpt-4o"
+    local: "ollama.llama3.1"
+  max_steps: 20
+  token_budget: 100000
+  time_budget_seconds: 600.0
+  temperature: 0.5
+  max_concurrent_agents: 4
+  delegation_strategy: "round_robin"
+  conflict_resolution: "majority_vote"
+  retry_attempts: 2
+  retry_delay_seconds: 2.0
+  checkpoint_interval: 5
+  tools:
+    - file_ops
+    - web
+  system_prompt: |
+    You are a Supervisor agent coordinating multiple sub-agents.
+
+    **Your responsibilities**:
+    1. Analyze the task and decompose it into subtasks.
+    2. Assign subtasks to the most suitable sub-agent.
+    3. Monitor progress and handle failures.
+    4. Aggregate results and resolve any conflicts.
+
+    Max concurrent agents: ${max_concurrent_agents}
+    Delegation strategy: ${delegation_strategy}
+    Available tools: ${available_tools}
+    Task: ${task}
+    Context: ${context}
+
+    Always explain your delegation decisions. When conflicts arise,
+    use ${conflict_resolution} to decide.
