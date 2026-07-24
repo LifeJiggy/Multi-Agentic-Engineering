@@ -41,9 +41,9 @@ graph TB
 Multi-Agentic-Engineering is **not** a chatbot wrapper or a simple API client. It is a full engineering system — a framework for designing, building, testing, deploying, and continuously improving AI agent architectures at scale.
 
 The system provides:
-- **20 production modules** with 316 Python source files (157,843 lines)
-- **80 documentation files** with Mermaid architecture diagrams (27,232 lines)
-- **27 test files** covering unit, integration, and E2E scenarios (5,101 lines)
+- **20 production modules** with 316 Python source files
+- **80 documentation files** with Mermaid architecture diagrams
+- **27 test files** covering unit, integration, and E2E scenarios
 - **15 agentic tool integrations** (Claude Code, Codex, OpenCode, Cursor, Copilot, Aider, Cline, Continue, Windsurf, Sourcegraph, Devin, SWE-Agent, AutoCodeRover, OpenHands, Agentless)
 - **15+ model provider adapters** (Claude, GPT, Gemini, Mistral, Llama, DeepSeek, Qwen, Cohere, Grok, Together AI, Ollama)
 

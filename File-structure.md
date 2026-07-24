@@ -3,7 +3,7 @@
 ## Root Structure
 
 ```
-multi-agent-engineering/
+multi-agentic-engineering/
 ├── Build-plan.md              # Project build plan and phases
 ├── Build-prompt.md            # Build prompt templates for agents
 ├── File-structure.md          # This file - project structure
