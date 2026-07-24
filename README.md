@@ -2,6 +2,11 @@
 
 A production-grade engineering system for **Prompt Engineering**, **Agentic Systems**, **Loop Engineering**, and **Graph Orchestration** across 15+ AI tools and 15+ model providers.
 
+> **[Purpose](purpose.md)** — Why this exists and who it's for
+> **[Goal](goal.md)** — What we're building and success criteria
+> **[Scope](scope.md)** — What's in and out of bounds
+> **[Brain](brain.md)** — How the system makes decisions
+
 ```mermaid
 graph TB
     subgraph "Multi-Agentic-Engineering"
@@ -46,6 +51,125 @@ The system provides:
 - **27 test files** covering unit, integration, and E2E scenarios
 - **15 agentic tool integrations** (Claude Code, Codex, OpenCode, Cursor, Copilot, Aider, Cline, Continue, Windsurf, Sourcegraph, Devin, SWE-Agent, AutoCodeRover, OpenHands, Agentless)
 - **15+ model provider adapters** (Claude, GPT, Gemini, Mistral, Llama, DeepSeek, Qwen, Cohere, Grok, Together AI, Ollama)
+
+## Purpose
+
+**For Users:** Ship production AI agent systems in days, not months. One interface for 15+ models, 15+ tools, 6 agent patterns, and full cost/safety observability.
+
+**For Contributors:** Maintain a modular, well-documented, type-safe codebase where every module has clear interfaces, comprehensive tests, and Mermaid architecture diagrams.
+
+```mermaid
+graph LR
+    subgraph "The Problem"
+        P1[Fragmented APIs]
+        P2[Months of Plumbing]
+        P3[No Safety]
+    end
+
+    subgraph "The Solution"
+        S1[Unified Interface]
+        S2[Days to Production]
+        S3[Built-in Safety]
+    end
+
+    P1 -->|Through Multi-Agentic-Engineering| S1
+    P2 -->|Through Multi-Agentic-Engineering| S2
+    P3 -->|Through Multi-Agentic-Engineering| S3
+```
+
+**Key value propositions:**
+- **Unified:** One interface for 15+ models, 15+ tools, 6 agent patterns
+- **Reliable:** Checkpoint/resume, circuit breakers, fallback chains, audit trails
+- **Intelligent:** Cost tracking, self-evolution, pattern learning, performance analytics
+- **Safe:** Injection detection, content filtering, PII protection, jailbreak prevention
+
+See [purpose.md](purpose.md) for the full mission statement and value proposition.
+
+## Goals
+
+| Goal | User Impact | Contributor Impact |
+|------|-------------|-------------------|
+| **G1: Universal Orchestration** | Build agents across any model/tool | Clear interfaces, easy extension |
+| **G2: Production Reliability** | Deploy with confidence | Error handling, logging, tests |
+| **G3: Cost Intelligence** | Real-time cost tracking | Token counting, budget enforcement |
+| **G4: Self-Improvement** | System learns from feedback | Version management, rollback |
+| **G5: Safety by Design** | Injection/content/PII protection | Hook-based guardrails |
+| **G6: Code Quality** | Consistent, reliable behavior | Type hints, docstrings, 80%+ coverage |
+| **G7: Documentation** | Self-documenting system | Mermaid diagrams, API reference |
+| **G8: Extensibility** | Add new capabilities easily | Protocol-based architecture |
+
+```mermaid
+graph TB
+    ROOT[Multi-Agentic-Engineering] --> G1[Universal Orchestration]
+    ROOT --> G2[Production Reliability]
+    ROOT --> G3[Cost Intelligence]
+    ROOT --> G4[Self-Improvement]
+    ROOT --> G5[Safety by Design]
+
+    G1 --> G1A[15+ Models]
+    G1 --> G1B[15+ Tools]
+    G1 --> G1C[6 Patterns]
+
+    G2 --> G2A[Checkpoint]
+    G2 --> G2B[Fallback]
+    G2 --> G2C[Circuit Breaker]
+
+    G3 --> G3A[Token Tracking]
+    G3 --> G3B[Cost Estimation]
+    G3 --> G3C[Budget Enforcement]
+
+    G4 --> G4A[Feedback]
+    G4 --> G4B[Optimization]
+    G4 --> G4C[Learning]
+
+    G5 --> G5A[Injection]
+    G5 --> G5B[Filtering]
+    G5 --> G5C[PII Protection]
+```
+
+See [goal.md](goal.md) for detailed success criteria and measurable outcomes.
+
+## Scope
+
+### In Scope
+
+| Category | Included |
+|----------|----------|
+| Agent Patterns | ReAct, Plan-Execute, Reflect, ToT, MCTS, Supervisor |
+| Model Providers | Claude, GPT, Gemini, Mistral, Llama, DeepSeek, Qwen, Cohere, Grok, Together, Ollama |
+| Tool Adapters | Claude Code, Codex, OpenCode, Cursor, Copilot, Aider, Cline, Continue, Windsurf, Sourcegraph, Devin, SWE-Agent, AutoCodeRover, OpenHands, Agentless |
+| Storage | SQLite, PostgreSQL, Redis, Vector (Chroma/Qdrant/Pinecone), File |
+| Evaluation | Relevance, Accuracy, Safety, Latency metrics; Benchmarks; Regression |
+| API | REST endpoints, WebSocket, Auth, Rate Limiting |
+| SDKs | Python (sync+async), TypeScript |
+
+### Out of Scope
+
+| Category | Excluded | Reason |
+|----------|----------|--------|
+| Frontend/UI | Chatbot, dashboard | Framework only |
+| Model Training | Fine-tuning, training | Uses existing models |
+| Infrastructure | Docker, Kubernetes | Application layer |
+| Model Hosting | GPU infrastructure | Connects to hosted APIs |
+| IDE Integration | Plugins, extensions | Adapters exist |
+
+```mermaid
+graph TB
+    subgraph "Framework Boundary"
+        IN[What We Build]
+        OUT[What Others Build]
+    end
+
+    IN --> |Provides| API[REST API]
+    IN --> |Provides| SDK[Python/TS SDKs]
+    IN --> |Provides| AGENTS[Agent Framework]
+
+    OUT --> |Application Layer| UI[Chatbot UI]
+    OUT --> |Infrastructure| K8S[Kubernetes]
+    OUT --> |Domain| BIZ[Business Logic]
+```
+
+See [scope.md](scope.md) for detailed scope boundaries, quality gates, and change request process.
 
 ## Architecture
 
@@ -722,15 +846,12 @@ sequenceDiagram
 | File | Purpose |
 |------|---------|
 | `README.md` | This file — project overview |
-| `goal.md` | Project goals and success criteria |
-| `scope.md` | Scope boundaries and exclusions |
+| `Multi-Agentic-Engineering.md` | Comprehensive system overview with Mermaid diagrams |
+| `goal.md` | Goals for users and contributors with success criteria |
+| `scope.md` | Scope boundaries, quality gates, and change process |
 | `purpose.md` | Mission statement and value proposition |
 | `brain.md` | System intelligence and decision framework |
-| `rules.md` | Development rules and standards |
-| `features.md` | Feature catalog |
-| `skills.md` | Skill definitions |
-| `Build-plan.md` | 12-phase development roadmap |
-| `Build-prompt.md` | Build prompt templates |
+| `skills.md` | Skill definitions and registry |
 | `File-structure.md` | Complete directory layout |
 
 ## License
