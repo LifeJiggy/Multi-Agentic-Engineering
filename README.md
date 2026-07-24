@@ -508,35 +508,43 @@ graph TB
 graph TB
     subgraph "rules/ - 10 files"
         RE[RuleEngine]
-        RE --> LOADER[Rule Loader]
-        RE --> VALID[Validator]
-        RE --> GUARD[Guardrails]
-        RE --> POL[Policies]
-        RE --> AUDIT[Audit Trail]
+        RE --> LOADER[Rule Loader<br/>YAML/JSON]
+        RE --> VALID[Validator<br/>Input/Output]
+        RE --> GUARD[Guardrails<br/>Injection/Content/PII]
+        RE --> POL[Policies<br/>Budget/Timeout/Retry]
+        RE --> AUDIT[Audit Trail<br/>Logging/Compliance]
+        RE --> DYN[Dynamic Rules<br/>Pattern→Rule]
+        RE --> COMP2[Composite Rules<br/>AND/OR/NOT]
     end
 
     subgraph "skills/ - 10 files"
         SR[SkillRegistry]
-        SR --> MATCH[Matcher]
-        SR --> COMP[Composer]
-        SR --> EXEC[Executor]
-        SR --> DISC[Discovery]
+        SR --> MATCH[Matcher<br/>TF-IDF + Semantic]
+        SR --> COMP[Composer<br/>Chain/Merge/Parallel]
+        SR --> EXEC[Executor<br/>Async + Retry]
+        SR --> DISC[Discovery<br/>File/API/Remote]
+        SR --> VER[Versioning<br/>Compatibility]
+        SR --> SEC[Security<br/>Permissions/Sandbox]
     end
 
     subgraph "tasks/ - 11 files"
         TM[TaskManager]
-        TM --> SCHED[Scheduler]
-        TM --> TRACK[Tracker]
-        TM --> DEP[Dependency Resolver]
-        TM --> QUEUE[Queue]
+        TM --> SCHED[Scheduler<br/>Priority Queue]
+        TM --> TRACK[Tracker<br/>Progress/SLA]
+        TM --> DEP[Dependency Resolver<br/>DAG + Topo Sort]
+        TM --> QUEUE[Queue<br/>In-Memory/Redis]
+        TM --> WF[Workflow Engine<br/>Orchestration]
+        TM --> RES[ResourceManager<br/>Concurrency/Pools]
     end
 
     subgraph "knowledge/ - 10 files"
-        KG[KnowledgeGraph]
-        KG --> LOAD[Loader]
-        KG --> IDX[Indexer]
-        KG --> RET[Retriever]
-        KG --> UPD[Updater]
+        KG[KnowledgeGraph<br/>Nodes + Edges]
+        KG --> LOAD[Loader<br/>File/URL/API]
+        KG --> IDX[Indexer<br/>Full-Text + Semantic]
+        KG --> RET[Retriever<br/>Hybrid Search]
+        KG --> UPD[Updater<br/>Version + Merge]
+        KG --> FUS[Fusion<br/>Multi-Source]
+        KG --> REAS[Reasoner<br/>Inference/Implication]
     end
 ```
 
@@ -722,27 +730,32 @@ classDiagram
 
 ```mermaid
 graph TB
+    subgraph "Model Layer"
+        ROUTER[Model Router] --> REG[Model Registry]
+        REG --> FALLBACK[Fallback Chain]
+    end
+
     subgraph "Cloud Providers"
-        M1[Anthropic<br/>Claude 3.5/4]
-        M2[OpenAI<br/>GPT-4/4o]
-        M3[Google<br/>Gemini Pro/Ultra]
-        M4[Mistral<br/>Large/Medium/Small]
-        M5[Cohere<br/>Command R+]
-        M6[xAI<br/>Grok-1/2]
+        M1[Claude 3.5/4]
+        M2[GPT-4/4o]
+        M3[Gemini Pro/Ultra]
+        M4[Mistral Large]
+        M5[Command R+]
+        M6[Grok-1/2]
     end
 
     subgraph "Open Source"
-        M7[Meta<br/>Llama 3]
-        M8[DeepSeek<br/>V2/Coder]
-        M9[Alibaba<br/>Qwen]
+        M7[Llama 3 70B/8B]
+        M8[DeepSeek V2/Coder]
+        M9[Qwen Turbo/Plus]
     end
 
     subgraph "Aggregators"
-        M10[Together AI<br/>100+ models]
-        M11[Ollama<br/>Local deployment]
+        M10[Together AI]
+        M11[Ollama Local]
     end
 
-    REG[Model Registry] --> M1
+    REG --> M1
     REG --> M2
     REG --> M3
     REG --> M4
@@ -754,8 +767,26 @@ graph TB
     REG --> M10
     REG --> M11
 
-    ROUTER[Model Router] --> REG
-    FALLBACK[Fallback Chain] --> ROUTER
+    subgraph "Routing Logic"
+        TASK[Task Type] --> COST[Cost Analysis]
+        TASK --> QUAL[Quality Needs]
+        TASK --> LAT[Latency Needs]
+        COST --> PICK[Select Model]
+        QUAL --> PICK
+        LAT --> PICK
+        PICK --> HEALTH{Healthy?}
+        HEALTH -->|Yes| USE[Use Model]
+        HEALTH -->|No| NEXT[Next in Chain]
+        NEXT --> PICK
+    end
+
+    subgraph "Cost Tiers"
+        CT1[$0.25/1M - Haiku]
+        CT2[$0.15/1M - GPT-4o Mini]
+        CT3[$3/1M - Sonnet]
+        CT4[$10/1M - GPT-4 Turbo]
+        CT5[$15/1M - Opus]
+    end
 ```
 
 | Provider | Models | Adapter |
@@ -805,26 +836,48 @@ graph TB
 sequenceDiagram
     participant U as User/API
     participant S as Server
+    participant R as Rules/Safety
     participant P as Prompt Engine
     participant A as Agent
+    participant L as Loop
     participant T as Tool
     participant M as Model
-    participant L as Loop
-    participant G as Graph
+    participant K as Knowledge
+    participant EV as Eval
 
     U->>S: Request
+    S->>R: Validate Input
+    R->>R: Check Injection
+    R->>R: Check Policy
+    R-->>S: Safe/Blocked
+
     S->>P: Render Prompt
+    P->>K: Retrieve Knowledge
+    K-->>P: Relevant Context
+    P->>P: Few-Shot Selection
+    P->>P: Chain-of-Thought
     P->>A: Execute Agent
+
     A->>L: Run Loop
-    L->>A: Step (Think/Act/Observe)
-    A->>T: Call Tool
-    T-->>A: Tool Result
-    A->>M: Generate Response
-    M-->>A: Model Output
-    A-->>L: Loop Continue?
-    L-->>A: Next Step or Done
-    A-->>P: Agent Result
-    P-->>S: Final Output
+    loop Each Step
+        L->>A: Think
+        A->>M: Generate
+        M-->>A: Output
+        A->>T: Call Tool
+        T-->>A: Result
+        L->>L: Check Budget
+        L->>L: Checkpoint
+    end
+
+    A-->>S: Final Result
+    S->>R: Validate Output
+    R->>R: Content Filter
+    R->>R: PII Redact
+    R-->>S: Clean Output
+
+    S->>EV: Log Metrics
+    EV->>EV: Track Cost
+    EV->>EV: Record Latency
     S-->>U: Response
 ```
 
@@ -843,16 +896,32 @@ sequenceDiagram
 
 ## Project Files
 
-| File | Purpose |
-|------|---------|
-| `README.md` | This file — project overview |
-| `Multi-Agentic-Engineering.md` | Comprehensive system overview with Mermaid diagrams |
-| `goal.md` | Goals for users and contributors with success criteria |
-| `scope.md` | Scope boundaries, quality gates, and change process |
-| `purpose.md` | Mission statement and value proposition |
-| `brain.md` | System intelligence and decision framework |
-| `skills.md` | Skill definitions and registry |
-| `File-structure.md` | Complete directory layout |
+### Core Documentation
+
+| File | Lines | Purpose |
+|------|-------|---------|
+| `README.md` | 850+ | This file — project overview with Mermaid diagrams |
+| `Multi-Agentic-Engineering.md` | 1,026 | Comprehensive system overview with Mermaid diagrams |
+| `goal.md` | 886 | Goals for users and contributors with success criteria |
+| `scope.md` | 922 | Scope boundaries, quality gates, and change process |
+| `purpose.md` | 1,107 | Mission statement and value proposition |
+| `brain.md` | 242 | System intelligence and decision framework |
+
+### Four Pillar Documentation
+
+| File | Lines | Purpose |
+|------|-------|---------|
+| `Prompt-Engineering.md` | 1,281 | Template engine, few-shot, CoT, chains, safety, optimization |
+| `Agentic-Systems.md` | 1,478 | ReAct, Plan-Execute, Reflect, ToT, MCTS, Supervisor agents |
+| `Loop-Engineering.md` | 1,551 | State machine, checkpoints, policies, cost tracking |
+| `Graph-Orchestration.md` | 1,960 | DAG engine, DSL, nodes, parallel execution, visualization |
+
+### Technical Reference
+
+| File | Lines | Purpose |
+|------|-------|---------|
+| `File-structure.md` | 447 | Complete directory layout with Mermaid dependency graph |
+| `skills.md` | 174 | Skill definitions and trigger patterns |
 
 ## License
 
