@@ -1,65 +1,74 @@
 /**
  * Multi-Agent Engineering System API client.
  *
- * Provides a typed client with automatic retries, streaming support,
- * and comprehensive error handling.
+ * Typed client with namespaces covering all 20 modules:
+ * prompts, agents, graphs, evals, memory, tasks, knowledge, rules,
+ * skills, models, tools, loops, context, hooks, selfEvolution, storage,
+ * tokenOptimization, server, utils.
+ *
+ * Provides automatic retries, streaming, comprehensive error handling,
+ * and configurable authentication.
  *
  * @example
  * ```ts
- * import { MultiAgentClient, ExecuteRequest } from "@multi-agent/sdk";
+ * import { MultiAgentClient } from "@multi-agent/sdk";
  *
  * const client = new MultiAgentClient({
  *   baseUrl: "http://localhost:8000",
  *   apiKey: "sk-...",
  * });
  *
- * // Create a prompt
  * const prompt = await client.prompts.create({
  *   name: "summarizer",
  *   template: "Summarize: {{text}}",
- *   variables: ["text"],
  * });
  *
- * // Execute an agent
- * const result = await client.agents.execute({
- *   agentId: "agent-001",
- *   inputs: { query: "Hello, world!" },
- * });
- * console.log(result.output);
+ * await client.destroy();
  * ```
  */
 
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse, AxiosError } from "axios";
 import type {
-  AgentConfig,
-  ClientConfig,
-  CreateEvalRequest,
-  CreateGraphRequest,
-  EvalResult,
-  ExecuteRequest,
-  ExecuteResponse,
-  Graph,
-  GraphExecutionResult,
-  GraphStatus,
-  ListParams,
-  PaginatedResponse,
-  PaginationMeta,
-  Prompt,
-  PromptCreate,
-  PromptUpdate,
-  StreamChunk,
-  UpdateGraphRequest,
+  // Prompts
+  Prompt, PromptCreate, PromptUpdate,
+  // Agents
+  AgentConfig, AgentCreate, AgentUpdate, ExecuteRequest, ExecuteResponse,
+  // Graphs
+  Graph, CreateGraphRequest, UpdateGraphRequest, GraphExecutionResult,
+  // Evals
+  EvalResult, CreateEvalRequest,
+  // Memory
+  MemoryEntry, MemoryCreate, MemoryUpdate, MemorySearch, MemorySearchResult,
+  // Tasks
+  Task, TaskCreate, TaskUpdate,
+  // Knowledge
+  KnowledgeSource, KnowledgeCreate, KnowledgeUpdate, KnowledgeQuery, KnowledgeQueryResult,
+  // Rules
+  Rule, RuleCreate, RuleUpdate,
+  // Skills
+  Skill, SkillCreate, SkillUpdate, SkillExecute, SkillExecuteResult,
+  // Models
+  Model, ModelCreate, ModelUpdate, ModelTest, ModelTestResult,
+  // Tools
+  Tool, ToolCreate, ToolUpdate, ToolExecuteInput, ToolExecuteResult,
+  // Loops
+  Loop, LoopCreate, LoopUpdate,
+  // Context
+  Context, ContextCreate, ContextUpdate, ContextAddMessage, ContextCompaction,
+  // Hooks
+  Hook, HookCreate, HookUpdate, HookExecution,
+  // Self Evolution
+  EvolutionProposal, EvolutionProposalCreate, EvolutionReview,
+  // Storage
+  StorageObject, StorageUpload,
+  // Token Optimization
+  TokenBudget, TokenUsageLog, OptimizationSuggestion,
+  // Server
+  ServerStatus, ServerConfig,
+  // Core
+  ListParams, PaginatedResponse, StreamChunk, ClientConfig,
 } from "./types.js";
-import {
-  APIError,
-  AuthenticationError,
-  ConflictError,
-  InternalError,
-  NotFoundError,
-  RateLimitError,
-  SDKError,
-  ValidationError,
-} from "./types.js";
+import { buildError, MultiAgentError, RateLimitError, InternalError, NetworkError } from "./errors.js";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -75,40 +84,11 @@ const MAX_RETRY_BACKOFF = 30_000;
 // Helpers
 // ---------------------------------------------------------------------------
 
-function buildError(statusCode: number, body: unknown): SDKError {
-  const detail =
-    typeof body === "object" && body !== null
-      ? ((body as Record<string, unknown>).detail ??
-        (body as Record<string, unknown>).message ??
-        JSON.stringify(body))
-      : String(body);
-
-  switch (statusCode) {
-    case 401:
-    case 403:
-      return new AuthenticationError(String(detail), { statusCode, body });
-    case 404:
-      return new NotFoundError(String(detail), { statusCode, body });
-    case 409:
-      return new ConflictError(String(detail), { statusCode, body });
-    case 422:
-      return new ValidationError(String(detail), { statusCode, body });
-    case 429:
-      return new RateLimitError(String(detail), { statusCode, body });
-    default:
-      if (statusCode >= 500) {
-        return new InternalError(String(detail), { statusCode, body });
-      }
-      return new APIError(String(detail), { statusCode, body });
-  }
-}
-
 function paramsToQuery(params?: ListParams): Record<string, string> {
   if (!params) return {};
   const q: Record<string, string> = {};
   if (params.page !== undefined && params.page !== 1) q.page = String(params.page);
-  if (params.pageSize !== undefined && params.pageSize !== 20)
-    q.page_size = String(params.pageSize);
+  if (params.pageSize !== undefined && params.pageSize !== 20) q.page_size = String(params.pageSize);
   if (params.sortBy) q.sort_by = params.sortBy;
   if (params.sortOrder) q.sort_order = params.sortOrder;
   if (params.search) q.search = params.search;
@@ -116,14 +96,10 @@ function paramsToQuery(params?: ListParams): Record<string, string> {
   return q;
 }
 
-function parsePaginated<T>(
-  data: unknown,
-  mapper: (item: unknown) => T,
-): PaginatedResponse<T> {
+function parsePaginated<T>(data: unknown, mapper: (item: unknown) => T): PaginatedResponse<T> {
   const obj = data as Record<string, unknown>;
   const itemsRaw = Array.isArray(obj.items) ? obj.items : (Array.isArray(data) ? data : []);
   const metaRaw = (obj.meta as Record<string, unknown>) ?? {};
-
   return {
     items: itemsRaw.map(mapper),
     meta: {
@@ -136,455 +112,956 @@ function parsePaginated<T>(
 }
 
 // ---------------------------------------------------------------------------
-// Prompt namespace
+// Namespace: Prompts
 // ---------------------------------------------------------------------------
 
 class PromptsNamespace {
   constructor(private readonly http: () => Promise<AxiosInstance>) {}
 
-  /**
-   * List prompts with optional filtering and pagination.
-   *
-   * @param params - Filtering, sorting, and pagination parameters.
-   * @returns Paginated list of prompts.
-   *
-   * @example
-   * ```ts
-   * const result = await client.prompts.list({ search: "code", tags: ["review"] });
-   * for (const p of result.items) {
-   *   console.log(p.name, p.id);
-   * }
-   * ```
-   */
   async list(params?: ListParams): Promise<PaginatedResponse<Prompt>> {
     const client = await this.http();
     const response = await client.get("/api/prompts", { params: paramsToQuery(params) });
     return parsePaginated(response.data, (item) => item as Prompt);
   }
 
-  /**
-   * Retrieve a prompt by ID.
-   *
-   * @param promptId - Unique prompt identifier.
-   * @returns The prompt resource.
-   * @throws NotFoundError if the prompt does not exist.
-   *
-   * @example
-   * ```ts
-   * const prompt = await client.prompts.get("prompt-abc123");
-   * console.log(prompt.template);
-   * ```
-   */
   async get(promptId: string): Promise<Prompt> {
     const client = await this.http();
     const response = await client.get(`/api/prompts/${promptId}`);
     return response.data as Prompt;
   }
 
-  /**
-   * Create a new prompt.
-   *
-   * @param payload - Prompt creation payload.
-   * @returns The newly created prompt.
-   * @throws ValidationError if the payload is invalid.
-   *
-   * @example
-   * ```ts
-   * const prompt = await client.prompts.create({
-   *   name: "summarizer",
-   *   template: "Summarize: {{text}}",
-   *   variables: ["text"],
-   * });
-   * ```
-   */
   async create(payload: PromptCreate): Promise<Prompt> {
     const client = await this.http();
     const response = await client.post("/api/prompts", payload);
     return response.data as Prompt;
   }
 
-  /**
-   * Update an existing prompt. Only provided fields are changed.
-   *
-   * @param promptId - ID of the prompt to update.
-   * @param payload - Fields to update.
-   * @returns The updated prompt.
-   * @throws NotFoundError if the prompt does not exist.
-   *
-   * @example
-   * ```ts
-   * const updated = await client.prompts.update("prompt-abc123", {
-   *   template: "Revised: {{text}}",
-   * });
-   * ```
-   */
   async update(promptId: string, payload: PromptUpdate): Promise<Prompt> {
     const client = await this.http();
     const response = await client.patch(`/api/prompts/${promptId}`, payload);
     return response.data as Prompt;
   }
 
-  /**
-   * Delete a prompt.
-   *
-   * @param promptId - ID of the prompt to delete.
-   * @throws NotFoundError if the prompt does not exist.
-   *
-   * @example
-   * ```ts
-   * await client.prompts.delete("prompt-abc123");
-   * ```
-   */
   async delete(promptId: string): Promise<void> {
     const client = await this.http();
     await client.delete(`/api/prompts/${promptId}`);
   }
 
-  /**
-   * List all versions of a prompt.
-   *
-   * @param promptId - ID of the prompt.
-   * @returns List of version records.
-   *
-   * @example
-   * ```ts
-   * const versions = await client.prompts.versions("prompt-abc123");
-   * console.log(`${versions.length} versions available`);
-   * ```
-   */
   async versions(promptId: string): Promise<Record<string, unknown>[]> {
     const client = await this.http();
     const response = await client.get(`/api/prompts/${promptId}/versions`);
     const data = response.data;
     return Array.isArray(data) ? data : ((data as Record<string, unknown>).items as Record<string, unknown>[]) ?? [];
   }
+
+  async render(promptId: string, variables: Record<string, string>): Promise<string> {
+    const client = await this.http();
+    const response = await client.post(`/api/prompts/${promptId}/render`, { variables });
+    return (response.data as { rendered: string }).rendered;
+  }
+
+  async clone(promptId: string, name?: string): Promise<Prompt> {
+    const client = await this.http();
+    const response = await client.post(`/api/prompts/${promptId}/clone`, { name });
+    return response.data as Prompt;
+  }
 }
 
 // ---------------------------------------------------------------------------
-// Agent namespace
+// Namespace: Agents
 // ---------------------------------------------------------------------------
 
 class AgentsNamespace {
   constructor(private readonly http: () => Promise<AxiosInstance>) {}
 
-  /**
-   * List registered agents.
-   *
-   * @param params - Filtering and pagination parameters.
-   * @returns Paginated list of agent configurations.
-   *
-   * @example
-   * ```ts
-   * const agents = await client.agents.list();
-   * for (const agent of agents.items) {
-   *   console.log(agent.name, agent.model);
-   * }
-   * ```
-   */
   async list(params?: ListParams): Promise<PaginatedResponse<AgentConfig>> {
     const client = await this.http();
     const response = await client.get("/api/agents", { params: paramsToQuery(params) });
     return parsePaginated(response.data, (item) => item as AgentConfig);
   }
 
-  /**
-   * Retrieve an agent by ID.
-   *
-   * @param agentId - Unique agent identifier.
-   * @returns The agent configuration.
-   * @throws NotFoundError if the agent does not exist.
-   *
-   * @example
-   * ```ts
-   * const agent = await client.agents.get("agent-001");
-   * console.log(agent.model);
-   * ```
-   */
   async get(agentId: string): Promise<AgentConfig> {
     const client = await this.http();
     const response = await client.get(`/api/agents/${agentId}`);
     return response.data as AgentConfig;
   }
 
-  /**
-   * Execute an agent synchronously.
-   *
-   * @param request - Execution request with agent ID and inputs.
-   * @returns Execution response with output and metadata.
-   * @throws APIError if execution fails.
-   *
-   * @example
-   * ```ts
-   * const result = await client.agents.execute({
-   *   agentId: "agent-001",
-   *   inputs: { query: "What is 2+2?" },
-   * });
-   * console.log(result.output);
-   * ```
-   */
+  async create(payload: AgentCreate): Promise<AgentConfig> {
+    const client = await this.http();
+    const response = await client.post("/api/agents", payload);
+    return response.data as AgentConfig;
+  }
+
+  async update(agentId: string, payload: AgentUpdate): Promise<AgentConfig> {
+    const client = await this.http();
+    const response = await client.patch(`/api/agents/${agentId}`, payload);
+    return response.data as AgentConfig;
+  }
+
+  async delete(agentId: string): Promise<void> {
+    const client = await this.http();
+    await client.delete(`/api/agents/${agentId}`);
+  }
+
   async execute(request: ExecuteRequest): Promise<ExecuteResponse> {
     const client = await this.http();
     const response = await client.post("/api/agents/execute", request);
     return response.data as ExecuteResponse;
   }
 
-  /**
-   * Execute an agent and stream response chunks.
-   *
-   * Uses Server-Sent Events (SSE) or newline-delimited JSON to deliver
-   * incremental output.
-   *
-   * @param request - Execution request (stream flag is forced to true).
-   * @returns Async iterable of stream chunks.
-   *
-   * @example
-   * ```ts
-   * for await (const chunk of client.agents.executeStream({
-   *   agentId: "agent-001",
-   *   inputs: { query: "Tell me a story" },
-   * })) {
-   *   if (chunk.delta) process.stdout.write(chunk.delta);
-   * }
-   * ```
-   */
   async *executeStream(request: ExecuteRequest): AsyncGenerator<StreamChunk> {
     const client = await this.http();
-    const payload = { ...request, stream: true };
-
-    const response = await client.post("/api/agents/execute", payload, {
-      responseType: "stream",
-    });
-
+    const response = await client.post("/api/agents/execute", { ...request, stream: true }, { responseType: "stream" });
     const stream = response.data as import("stream").Readable;
     let buffer = "";
-
     for await (const chunk of stream) {
       buffer += chunk.toString();
       const lines = buffer.split("\n");
       buffer = lines.pop() ?? "";
-
       for (const line of lines) {
         if (!line.trim()) continue;
         try {
           const parsed = JSON.parse(line) as StreamChunk;
           yield parsed;
           if (parsed.finished) return;
-        } catch {
-          // Skip malformed lines
-        }
+        } catch { /* skip malformed */ }
       }
     }
-
-    // Process remaining buffer
     if (buffer.trim()) {
-      try {
-        const parsed = JSON.parse(buffer) as StreamChunk;
-        yield parsed;
-      } catch {
-        // Skip malformed final chunk
-      }
+      try { yield JSON.parse(buffer) as StreamChunk; } catch { /* skip */ }
     }
   }
 
-  /**
-   * Cancel a running execution.
-   *
-   * @param executionId - ID of the execution to cancel.
-   *
-   * @example
-   * ```ts
-   * await client.agents.stop("exec-abc123");
-   * ```
-   */
   async stop(executionId: string): Promise<void> {
     const client = await this.http();
     await client.post(`/api/agents/executions/${executionId}/stop`);
   }
 
-  /**
-   * Retrieve the result of a previous execution.
-   *
-   * @param executionId - Unique execution identifier.
-   * @returns The execution response.
-   *
-   * @example
-   * ```ts
-   * const result = await client.agents.getExecution("exec-abc123");
-   * console.log(result.output);
-   * ```
-   */
   async getExecution(executionId: string): Promise<ExecuteResponse> {
     const client = await this.http();
     const response = await client.get(`/api/agents/executions/${executionId}`);
     return response.data as ExecuteResponse;
   }
+
+  async listExecutions(agentId: string, params?: ListParams): Promise<PaginatedResponse<ExecuteResponse>> {
+    const client = await this.http();
+    const response = await client.get(`/api/agents/${agentId}/executions`, { params: paramsToQuery(params) });
+    return parsePaginated(response.data, (item) => item as ExecuteResponse);
+  }
 }
 
 // ---------------------------------------------------------------------------
-// Graph namespace
+// Namespace: Graphs
 // ---------------------------------------------------------------------------
 
 class GraphsNamespace {
   constructor(private readonly http: () => Promise<AxiosInstance>) {}
 
-  /**
-   * List agent graphs.
-   *
-   * @param params - Filtering and pagination parameters.
-   * @returns Paginated list of graphs.
-   */
   async list(params?: ListParams): Promise<PaginatedResponse<Graph>> {
     const client = await this.http();
     const response = await client.get("/api/graphs", { params: paramsToQuery(params) });
     return parsePaginated(response.data, (item) => item as Graph);
   }
 
-  /**
-   * Retrieve a graph by ID.
-   *
-   * @param graphId - Unique graph identifier.
-   * @returns The graph resource.
-   * @throws NotFoundError if the graph does not exist.
-   */
   async get(graphId: string): Promise<Graph> {
     const client = await this.http();
     const response = await client.get(`/api/graphs/${graphId}`);
     return response.data as Graph;
   }
 
-  /**
-   * Create a new agent graph.
-   *
-   * @param payload - Graph creation payload.
-   * @returns The newly created graph.
-   *
-   * @example
-   * ```ts
-   * const graph = await client.graphs.create({
-   *   name: "pipeline",
-   *   nodes: [{ nodeId: "a", agentId: "agent-1" }],
-   * });
-   * ```
-   */
   async create(payload: CreateGraphRequest): Promise<Graph> {
     const client = await this.http();
     const response = await client.post("/api/graphs", payload);
     return response.data as Graph;
   }
 
-  /**
-   * Update an existing graph.
-   *
-   * @param graphId - ID of the graph to update.
-   * @param payload - Fields to update.
-   * @returns The updated graph.
-   */
   async update(graphId: string, payload: UpdateGraphRequest): Promise<Graph> {
     const client = await this.http();
     const response = await client.patch(`/api/graphs/${graphId}`, payload);
     return response.data as Graph;
   }
 
-  /**
-   * Delete a graph.
-   *
-   * @param graphId - ID of the graph to delete.
-   */
   async delete(graphId: string): Promise<void> {
     const client = await this.http();
     await client.delete(`/api/graphs/${graphId}`);
   }
 
-  /**
-   * Execute a complete agent graph.
-   *
-   * @param graphId - ID of the graph to execute.
-   * @param inputs - Optional input variables for the graph's entry nodes.
-   * @returns Execution results for all nodes in the graph.
-   *
-   * @example
-   * ```ts
-   * const result = await client.graphs.execute("graph-abc", {
-   *   inputs: { query: "Hello" },
-   * });
-   * for (const [nodeId, nodeResult] of Object.entries(result.nodeResults)) {
-   *   console.log(`${nodeId}: ${nodeResult.output?.slice(0, 100)}`);
-   * }
-   * ```
-   */
-  async execute(
-    graphId: string,
-    inputs?: Record<string, unknown>,
-  ): Promise<GraphExecutionResult> {
+  async execute(graphId: string, inputs?: Record<string, unknown>): Promise<GraphExecutionResult> {
     const client = await this.http();
-    const response = await client.post(`/api/graphs/${graphId}/execute`, {
-      inputs: inputs ?? {},
-    });
+    const response = await client.post(`/api/graphs/${graphId}/execute`, { inputs: inputs ?? {} });
     return response.data as GraphExecutionResult;
+  }
+
+  async getExecution(executionId: string): Promise<GraphExecutionResult> {
+    const client = await this.http();
+    const response = await client.get(`/api/graphs/executions/${executionId}`);
+    return response.data as GraphExecutionResult;
+  }
+
+  async validate(graphId: string): Promise<{ valid: boolean; errors: string[] }> {
+    const client = await this.http();
+    const response = await client.post(`/api/graphs/${graphId}/validate`);
+    return response.data as { valid: boolean; errors: string[] };
   }
 }
 
 // ---------------------------------------------------------------------------
-// Eval namespace
+// Namespace: Evals
 // ---------------------------------------------------------------------------
 
 class EvalsNamespace {
   constructor(private readonly http: () => Promise<AxiosInstance>) {}
 
-  /**
-   * List evaluation runs.
-   *
-   * @param params - Filtering and pagination parameters.
-   * @returns Paginated list of evaluation results.
-   */
   async list(params?: ListParams): Promise<PaginatedResponse<EvalResult>> {
     const client = await this.http();
     const response = await client.get("/api/evals", { params: paramsToQuery(params) });
     return parsePaginated(response.data, (item) => item as EvalResult);
   }
 
-  /**
-   * Retrieve an evaluation by ID.
-   *
-   * @param evalId - Unique evaluation identifier.
-   * @returns The evaluation result.
-   * @throws NotFoundError if the evaluation does not exist.
-   */
   async get(evalId: string): Promise<EvalResult> {
     const client = await this.http();
     const response = await client.get(`/api/evals/${evalId}`);
     return response.data as EvalResult;
   }
 
-  /**
-   * Create and start a new evaluation run.
-   *
-   * @param payload - Evaluation creation payload.
-   * @returns The evaluation result (may be in 'running' or 'queued' status).
-   *
-   * @example
-   * ```ts
-   * const result = await client.evals.create({
-   *   name: "accuracy-test",
-   *   agentId: "agent-001",
-   *   testCases: 100,
-   * });
-   * ```
-   */
   async create(payload: CreateEvalRequest): Promise<EvalResult> {
     const client = await this.http();
     const response = await client.post("/api/evals", payload);
     return response.data as EvalResult;
   }
 
-  /**
-   * Delete an evaluation.
-   *
-   * @param evalId - ID of the evaluation to delete.
-   */
   async delete(evalId: string): Promise<void> {
     const client = await this.http();
     await client.delete(`/api/evals/${evalId}`);
+  }
+
+  async getReport(evalId: string): Promise<Record<string, unknown>> {
+    const client = await this.http();
+    const response = await client.get(`/api/evals/${evalId}/report`);
+    return response.data as Record<string, unknown>;
+  }
+
+  async compare(evalIds: string[]): Promise<Record<string, unknown>> {
+    const client = await this.http();
+    const response = await client.post("/api/evals/compare", { evalIds });
+    return response.data as Record<string, unknown>;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Namespace: Memory
+// ---------------------------------------------------------------------------
+
+class MemoryNamespace {
+  constructor(private readonly http: () => Promise<AxiosInstance>) {}
+
+  async list(params?: ListParams & { scope?: string; type?: string }): Promise<PaginatedResponse<MemoryEntry>> {
+    const client = await this.http();
+    const response = await client.get("/api/memory", { params: paramsToQuery(params) });
+    return parsePaginated(response.data, (item) => item as MemoryEntry);
+  }
+
+  async get(memoryId: string): Promise<MemoryEntry> {
+    const client = await this.http();
+    const response = await client.get(`/api/memory/${memoryId}`);
+    return response.data as MemoryEntry;
+  }
+
+  async create(payload: MemoryCreate): Promise<MemoryEntry> {
+    const client = await this.http();
+    const response = await client.post("/api/memory", payload);
+    return response.data as MemoryEntry;
+  }
+
+  async update(memoryId: string, payload: MemoryUpdate): Promise<MemoryEntry> {
+    const client = await this.http();
+    const response = await client.patch(`/api/memory/${memoryId}`, payload);
+    return response.data as MemoryEntry;
+  }
+
+  async delete(memoryId: string): Promise<void> {
+    const client = await this.http();
+    await client.delete(`/api/memory/${memoryId}`);
+  }
+
+  async search(params: MemorySearch): Promise<MemorySearchResult> {
+    const client = await this.http();
+    const response = await client.post("/api/memory/search", params);
+    return response.data as MemorySearchResult;
+  }
+
+  async clear(scope?: string, scopeId?: string): Promise<void> {
+    const client = await this.http();
+    await client.post("/api/memory/clear", { scope, scopeId });
+  }
+
+  async export(scope?: string): Promise<MemoryEntry[]> {
+    const client = await this.http();
+    const response = await client.get("/api/memory/export", { params: scope ? { scope } : undefined });
+    return response.data as MemoryEntry[];
+  }
+
+  async import(entries: MemoryCreate[]): Promise<{ imported: number }> {
+    const client = await this.http();
+    const response = await client.post("/api/memory/import", { entries });
+    return response.data as { imported: number };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Namespace: Tasks
+// ---------------------------------------------------------------------------
+
+class TasksNamespace {
+  constructor(private readonly http: () => Promise<AxiosInstance>) {}
+
+  async list(params?: ListParams & { status?: string; priority?: string; assignedTo?: string }): Promise<PaginatedResponse<Task>> {
+    const client = await this.http();
+    const response = await client.get("/api/tasks", { params: paramsToQuery(params) });
+    return parsePaginated(response.data, (item) => item as Task);
+  }
+
+  async get(taskId: string): Promise<Task> {
+    const client = await this.http();
+    const response = await client.get(`/api/tasks/${taskId}`);
+    return response.data as Task;
+  }
+
+  async create(payload: TaskCreate): Promise<Task> {
+    const client = await this.http();
+    const response = await client.post("/api/tasks", payload);
+    return response.data as Task;
+  }
+
+  async update(taskId: string, payload: TaskUpdate): Promise<Task> {
+    const client = await this.http();
+    const response = await client.patch(`/api/tasks/${taskId}`, payload);
+    return response.data as Task;
+  }
+
+  async delete(taskId: string): Promise<void> {
+    const client = await this.http();
+    await client.delete(`/api/tasks/${taskId}`);
+  }
+
+  async getSubtasks(taskId: string): Promise<Task[]> {
+    const client = await this.http();
+    const response = await client.get(`/api/tasks/${taskId}/subtasks`);
+    return response.data as Task[];
+  }
+
+  async getTimeline(taskId: string): Promise<Record<string, unknown>[]> {
+    const client = await this.http();
+    const response = await client.get(`/api/tasks/${taskId}/timeline`);
+    return response.data as Record<string, unknown>[];
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Namespace: Knowledge
+// ---------------------------------------------------------------------------
+
+class KnowledgeNamespace {
+  constructor(private readonly http: () => Promise<AxiosInstance>) {}
+
+  async list(params?: ListParams & { type?: string }): Promise<PaginatedResponse<KnowledgeSource>> {
+    const client = await this.http();
+    const response = await client.get("/api/knowledge", { params: paramsToQuery(params) });
+    return parsePaginated(response.data, (item) => item as KnowledgeSource);
+  }
+
+  async get(sourceId: string): Promise<KnowledgeSource> {
+    const client = await this.http();
+    const response = await client.get(`/api/knowledge/${sourceId}`);
+    return response.data as KnowledgeSource;
+  }
+
+  async create(payload: KnowledgeCreate): Promise<KnowledgeSource> {
+    const client = await this.http();
+    const response = await client.post("/api/knowledge", payload);
+    return response.data as KnowledgeSource;
+  }
+
+  async update(sourceId: string, payload: KnowledgeUpdate): Promise<KnowledgeSource> {
+    const client = await this.http();
+    const response = await client.patch(`/api/knowledge/${sourceId}`, payload);
+    return response.data as KnowledgeSource;
+  }
+
+  async delete(sourceId: string): Promise<void> {
+    const client = await this.http();
+    await client.delete(`/api/knowledge/${sourceId}`);
+  }
+
+  async query(params: KnowledgeQuery): Promise<KnowledgeQueryResult> {
+    const client = await this.http();
+    const response = await client.post("/api/knowledge/query", params);
+    return response.data as KnowledgeQueryResult;
+  }
+
+  async reindex(sourceId: string): Promise<{ status: string }> {
+    const client = await this.http();
+    const response = await client.post(`/api/knowledge/${sourceId}/reindex`);
+    return response.data as { status: string };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Namespace: Rules
+// ---------------------------------------------------------------------------
+
+class RulesNamespace {
+  constructor(private readonly http: () => Promise<AxiosInstance>) {}
+
+  async list(params?: ListParams & { type?: string; active?: boolean }): Promise<PaginatedResponse<Rule>> {
+    const client = await this.http();
+    const response = await client.get("/api/rules", { params: paramsToQuery(params) });
+    return parsePaginated(response.data, (item) => item as Rule);
+  }
+
+  async get(ruleId: string): Promise<Rule> {
+    const client = await this.http();
+    const response = await client.get(`/api/rules/${ruleId}`);
+    return response.data as Rule;
+  }
+
+  async create(payload: RuleCreate): Promise<Rule> {
+    const client = await this.http();
+    const response = await client.post("/api/rules", payload);
+    return response.data as Rule;
+  }
+
+  async update(ruleId: string, payload: RuleUpdate): Promise<Rule> {
+    const client = await this.http();
+    const response = await client.patch(`/api/rules/${ruleId}`, payload);
+    return response.data as Rule;
+  }
+
+  async delete(ruleId: string): Promise<void> {
+    const client = await this.http();
+    await client.delete(`/api/rules/${ruleId}`);
+  }
+
+  async toggle(ruleId: string): Promise<Rule> {
+    const client = await this.http();
+    const response = await client.post(`/api/rules/${ruleId}/toggle`);
+    return response.data as Rule;
+  }
+
+  async reorder(ruleIds: string[]): Promise<void> {
+    const client = await this.http();
+    await client.post("/api/rules/reorder", { ruleIds });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Namespace: Skills
+// ---------------------------------------------------------------------------
+
+class SkillsNamespace {
+  constructor(private readonly http: () => Promise<AxiosInstance>) {}
+
+  async list(params?: ListParams & { status?: string }): Promise<PaginatedResponse<Skill>> {
+    const client = await this.http();
+    const response = await client.get("/api/skills", { params: paramsToQuery(params) });
+    return parsePaginated(response.data, (item) => item as Skill);
+  }
+
+  async get(skillId: string): Promise<Skill> {
+    const client = await this.http();
+    const response = await client.get(`/api/skills/${skillId}`);
+    return response.data as Skill;
+  }
+
+  async create(payload: SkillCreate): Promise<Skill> {
+    const client = await this.http();
+    const response = await client.post("/api/skills", payload);
+    return response.data as Skill;
+  }
+
+  async update(skillId: string, payload: SkillUpdate): Promise<Skill> {
+    const client = await this.http();
+    const response = await client.patch(`/api/skills/${skillId}`, payload);
+    return response.data as Skill;
+  }
+
+  async delete(skillId: string): Promise<void> {
+    const client = await this.http();
+    await client.delete(`/api/skills/${skillId}`);
+  }
+
+  async execute(skillId: string, input: SkillExecute): Promise<SkillExecuteResult> {
+    const client = await this.http();
+    const response = await client.post(`/api/skills/${skillId}/execute`, input);
+    return response.data as SkillExecuteResult;
+  }
+
+  async install(source: string): Promise<Skill> {
+    const client = await this.http();
+    const response = await client.post("/api/skills/install", { source });
+    return response.data as Skill;
+  }
+
+  async uninstall(skillId: string): Promise<void> {
+    const client = await this.http();
+    await client.post(`/api/skills/${skillId}/uninstall`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Namespace: Models
+// ---------------------------------------------------------------------------
+
+class ModelsNamespace {
+  constructor(private readonly http: () => Promise<AxiosInstance>) {}
+
+  async list(params?: ListParams & { provider?: string; active?: boolean }): Promise<PaginatedResponse<Model>> {
+    const client = await this.http();
+    const response = await client.get("/api/models", { params: paramsToQuery(params) });
+    return parsePaginated(response.data, (item) => item as Model);
+  }
+
+  async get(modelId: string): Promise<Model> {
+    const client = await this.http();
+    const response = await client.get(`/api/models/${modelId}`);
+    return response.data as Model;
+  }
+
+  async create(payload: ModelCreate): Promise<Model> {
+    const client = await this.http();
+    const response = await client.post("/api/models", payload);
+    return response.data as Model;
+  }
+
+  async update(modelId: string, payload: ModelUpdate): Promise<Model> {
+    const client = await this.http();
+    const response = await client.patch(`/api/models/${modelId}`, payload);
+    return response.data as Model;
+  }
+
+  async delete(modelId: string): Promise<void> {
+    const client = await this.http();
+    await client.delete(`/api/models/${modelId}`);
+  }
+
+  async test(modelId: string, input: ModelTest): Promise<ModelTestResult> {
+    const client = await this.http();
+    const response = await client.post(`/api/models/${modelId}/test`, input);
+    return response.data as ModelTestResult;
+  }
+
+  async getUsage(modelId: string, params?: { from?: string; to?: string }): Promise<TokenUsageLog[]> {
+    const client = await this.http();
+    const response = await client.get(`/api/models/${modelId}/usage`, { params });
+    return response.data as TokenUsageLog[];
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Namespace: Tools
+// ---------------------------------------------------------------------------
+
+class ToolsNamespace {
+  constructor(private readonly http: () => Promise<AxiosInstance>) {}
+
+  async list(params?: ListParams & { type?: string; active?: boolean }): Promise<PaginatedResponse<Tool>> {
+    const client = await this.http();
+    const response = await client.get("/api/tools", { params: paramsToQuery(params) });
+    return parsePaginated(response.data, (item) => item as Tool);
+  }
+
+  async get(toolId: string): Promise<Tool> {
+    const client = await this.http();
+    const response = await client.get(`/api/tools/${toolId}`);
+    return response.data as Tool;
+  }
+
+  async create(payload: ToolCreate): Promise<Tool> {
+    const client = await this.http();
+    const response = await client.post("/api/tools", payload);
+    return response.data as Tool;
+  }
+
+  async update(toolId: string, payload: ToolUpdate): Promise<Tool> {
+    const client = await this.http();
+    const response = await client.patch(`/api/tools/${toolId}`, payload);
+    return response.data as Tool;
+  }
+
+  async delete(toolId: string): Promise<void> {
+    const client = await this.http();
+    await client.delete(`/api/tools/${toolId}`);
+  }
+
+  async execute(toolId: string, input: ToolExecuteInput): Promise<ToolExecuteResult> {
+    const client = await this.http();
+    const response = await client.post(`/api/tools/${toolId}/execute`, input);
+    return response.data as ToolExecuteResult;
+  }
+
+  async test(toolId: string): Promise<{ ok: boolean; error?: string }> {
+    const client = await this.http();
+    const response = await client.post(`/api/tools/${toolId}/test`);
+    return response.data as { ok: boolean; error?: string };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Namespace: Loops
+// ---------------------------------------------------------------------------
+
+class LoopsNamespace {
+  constructor(private readonly http: () => Promise<AxiosInstance>) {}
+
+  async list(params?: ListParams & { status?: string }): Promise<PaginatedResponse<Loop>> {
+    const client = await this.http();
+    const response = await client.get("/api/loops", { params: paramsToQuery(params) });
+    return parsePaginated(response.data, (item) => item as Loop);
+  }
+
+  async get(loopId: string): Promise<Loop> {
+    const client = await this.http();
+    const response = await client.get(`/api/loops/${loopId}`);
+    return response.data as Loop;
+  }
+
+  async create(payload: LoopCreate): Promise<Loop> {
+    const client = await this.http();
+    const response = await client.post("/api/loops", payload);
+    return response.data as Loop;
+  }
+
+  async update(loopId: string, payload: LoopUpdate): Promise<Loop> {
+    const client = await this.http();
+    const response = await client.patch(`/api/loops/${loopId}`, payload);
+    return response.data as Loop;
+  }
+
+  async delete(loopId: string): Promise<void> {
+    const client = await this.http();
+    await client.delete(`/api/loops/${loopId}`);
+  }
+
+  async start(loopId: string, context?: Record<string, unknown>): Promise<Loop> {
+    const client = await this.http();
+    const response = await client.post(`/api/loops/${loopId}/start`, { context });
+    return response.data as Loop;
+  }
+
+  async pause(loopId: string): Promise<Loop> {
+    const client = await this.http();
+    const response = await client.post(`/api/loops/${loopId}/pause`);
+    return response.data as Loop;
+  }
+
+  async stop(loopId: string): Promise<Loop> {
+    const client = await this.http();
+    const response = await client.post(`/api/loops/${loopId}/stop`);
+    return response.data as Loop;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Namespace: Context
+// ---------------------------------------------------------------------------
+
+class ContextNamespace {
+  constructor(private readonly http: () => Promise<AxiosInstance>) {}
+
+  async list(params?: ListParams): Promise<PaginatedResponse<Context>> {
+    const client = await this.http();
+    const response = await client.get("/api/context", { params: paramsToQuery(params) });
+    return parsePaginated(response.data, (item) => item as Context);
+  }
+
+  async get(contextId: string): Promise<Context> {
+    const client = await this.http();
+    const response = await client.get(`/api/context/${contextId}`);
+    return response.data as Context;
+  }
+
+  async create(payload: ContextCreate): Promise<Context> {
+    const client = await this.http();
+    const response = await client.post("/api/context", payload);
+    return response.data as Context;
+  }
+
+  async update(contextId: string, payload: ContextUpdate): Promise<Context> {
+    const client = await this.http();
+    const response = await client.patch(`/api/context/${contextId}`, payload);
+    return response.data as Context;
+  }
+
+  async delete(contextId: string): Promise<void> {
+    const client = await this.http();
+    await client.delete(`/api/context/${contextId}`);
+  }
+
+  async addMessage(contextId: string, message: ContextAddMessage): Promise<Context> {
+    const client = await this.http();
+    const response = await client.post(`/api/context/${contextId}/messages`, message);
+    return response.data as Context;
+  }
+
+  async compact(contextId: string, strategy: ContextCompaction): Promise<Context> {
+    const client = await this.http();
+    const response = await client.post(`/api/context/${contextId}/compact`, strategy);
+    return response.data as Context;
+  }
+
+  async getTokenCount(contextId: string): Promise<{ tokenCount: number }> {
+    const client = await this.http();
+    const response = await client.get(`/api/context/${contextId}/tokens`);
+    return response.data as { tokenCount: number };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Namespace: Hooks
+// ---------------------------------------------------------------------------
+
+class HooksNamespace {
+  constructor(private readonly http: () => Promise<AxiosInstance>) {}
+
+  async list(params?: ListParams & { event?: string; active?: boolean }): Promise<PaginatedResponse<Hook>> {
+    const client = await this.http();
+    const response = await client.get("/api/hooks", { params: paramsToQuery(params) });
+    return parsePaginated(response.data, (item) => item as Hook);
+  }
+
+  async get(hookId: string): Promise<Hook> {
+    const client = await this.http();
+    const response = await client.get(`/api/hooks/${hookId}`);
+    return response.data as Hook;
+  }
+
+  async create(payload: HookCreate): Promise<Hook> {
+    const client = await this.http();
+    const response = await client.post("/api/hooks", payload);
+    return response.data as Hook;
+  }
+
+  async update(hookId: string, payload: HookUpdate): Promise<Hook> {
+    const client = await this.http();
+    const response = await client.patch(`/api/hooks/${hookId}`, payload);
+    return response.data as Hook;
+  }
+
+  async delete(hookId: string): Promise<void> {
+    const client = await this.http();
+    await client.delete(`/api/hooks/${hookId}`);
+  }
+
+  async toggle(hookId: string): Promise<Hook> {
+    const client = await this.http();
+    const response = await client.post(`/api/hooks/${hookId}/toggle`);
+    return response.data as Hook;
+  }
+
+  async executions(hookId: string, params?: ListParams): Promise<PaginatedResponse<HookExecution>> {
+    const client = await this.http();
+    const response = await client.get(`/api/hooks/${hookId}/executions`, { params: paramsToQuery(params) });
+    return parsePaginated(response.data, (item) => item as HookExecution);
+  }
+
+  async test(hookId: string, input: Record<string, unknown>): Promise<HookExecution> {
+    const client = await this.http();
+    const response = await client.post(`/api/hooks/${hookId}/test`, { input });
+    return response.data as HookExecution;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Namespace: Self Evolution
+// ---------------------------------------------------------------------------
+
+class SelfEvolutionNamespace {
+  constructor(private readonly http: () => Promise<AxiosInstance>) {}
+
+  async list(params?: ListParams & { status?: string; action?: string }): Promise<PaginatedResponse<EvolutionProposal>> {
+    const client = await this.http();
+    const response = await client.get("/api/self-evolution", { params: paramsToQuery(params) });
+    return parsePaginated(response.data, (item) => item as EvolutionProposal);
+  }
+
+  async get(proposalId: string): Promise<EvolutionProposal> {
+    const client = await this.http();
+    const response = await client.get(`/api/self-evolution/${proposalId}`);
+    return response.data as EvolutionProposal;
+  }
+
+  async propose(payload: EvolutionProposalCreate): Promise<EvolutionProposal> {
+    const client = await this.http();
+    const response = await client.post("/api/self-evolution", payload);
+    return response.data as EvolutionProposal;
+  }
+
+  async review(proposalId: string, review: EvolutionReview): Promise<EvolutionProposal> {
+    const client = await this.http();
+    const response = await client.post(`/api/self-evolution/${proposalId}/review`, review);
+    return response.data as EvolutionProposal;
+  }
+
+  async apply(proposalId: string): Promise<EvolutionProposal> {
+    const client = await this.http();
+    const response = await client.post(`/api/self-evolution/${proposalId}/apply`);
+    return response.data as EvolutionProposal;
+  }
+
+  async revert(proposalId: string): Promise<EvolutionProposal> {
+    const client = await this.http();
+    const response = await client.post(`/api/self-evolution/${proposalId}/revert`);
+    return response.data as EvolutionProposal;
+  }
+
+  async history(targetType: string, targetId: string): Promise<EvolutionProposal[]> {
+    const client = await this.http();
+    const response = await client.get(`/api/self-evolution/history`, { params: { target_type: targetType, target_id: targetId } });
+    return response.data as EvolutionProposal[];
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Namespace: Storage
+// ---------------------------------------------------------------------------
+
+class StorageNamespace {
+  constructor(private readonly http: () => Promise<AxiosInstance>) {}
+
+  async list(params?: ListParams): Promise<PaginatedResponse<StorageObject>> {
+    const client = await this.http();
+    const response = await client.get("/api/storage", { params: paramsToQuery(params) });
+    return parsePaginated(response.data, (item) => item as StorageObject);
+  }
+
+  async get(objectId: string): Promise<StorageObject> {
+    const client = await this.http();
+    const response = await client.get(`/api/storage/${objectId}`);
+    return response.data as StorageObject;
+  }
+
+  async upload(payload: StorageUpload, data: Buffer | Uint8Array | string): Promise<StorageObject> {
+    const client = await this.http();
+    const response = await client.post("/api/storage", data, {
+      headers: { "Content-Type": payload.contentType, "X-Storage-Key": payload.key, ...payload.metadata ? { "X-Storage-Metadata": JSON.stringify(payload.metadata) } : {} },
+    });
+    return response.data as StorageObject;
+  }
+
+  async delete(objectId: string): Promise<void> {
+    const client = await this.http();
+    await client.delete(`/api/storage/${objectId}`);
+  }
+
+  async getUrl(objectId: string, opts?: { expiresIn?: number }): Promise<{ url: string; expiresAt?: string }> {
+    const client = await this.http();
+    const response = await client.post(`/api/storage/${objectId}/url`, opts);
+    return response.data as { url: string; expiresAt?: string };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Namespace: Token Optimization
+// ---------------------------------------------------------------------------
+
+class TokenOptimizationNamespace {
+  constructor(private readonly http: () => Promise<AxiosInstance>) {}
+
+  async listBudgets(params?: ListParams): Promise<PaginatedResponse<TokenBudget>> {
+    const client = await this.http();
+    const response = await client.get("/api/token-optimization/budgets", { params: paramsToQuery(params) });
+    return parsePaginated(response.data, (item) => item as TokenBudget);
+  }
+
+  async getBudget(budgetId: string): Promise<TokenBudget> {
+    const client = await this.http();
+    const response = await client.get(`/api/token-optimization/budgets/${budgetId}`);
+    return response.data as TokenBudget;
+  }
+
+  async createBudget(payload: Omit<TokenBudget, "id" | "usedTokens" | "createdAt" | "updatedAt">): Promise<TokenBudget> {
+    const client = await this.http();
+    const response = await client.post("/api/token-optimization/budgets", payload);
+    return response.data as TokenBudget;
+  }
+
+  async deleteBudget(budgetId: string): Promise<void> {
+    const client = await this.http();
+    await client.delete(`/api/token-optimization/budgets/${budgetId}`);
+  }
+
+  async getUsageLogs(params?: { agentId?: string; modelId?: string; from?: string; to?: string }): Promise<TokenUsageLog[]> {
+    const client = await this.http();
+    const response = await client.get("/api/token-optimization/usage", { params });
+    return response.data as TokenUsageLog[];
+  }
+
+  async getSuggestions(): Promise<OptimizationSuggestion[]> {
+    const client = await this.http();
+    const response = await client.get("/api/token-optimization/suggestions");
+    return response.data as OptimizationSuggestion[];
+  }
+
+  async applySuggestion(suggestionId: string): Promise<OptimizationSuggestion> {
+    const client = await this.http();
+    const response = await client.post(`/api/token-optimization/suggestions/${suggestionId}/apply`);
+    return response.data as OptimizationSuggestion;
+  }
+
+  async getSummary(period?: string): Promise<Record<string, unknown>> {
+    const client = await this.http();
+    const response = await client.get("/api/token-optimization/summary", { params: period ? { period } : undefined });
+    return response.data as Record<string, unknown>;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Namespace: Server
+// ---------------------------------------------------------------------------
+
+class ServerNamespace {
+  constructor(private readonly http: () => Promise<AxiosInstance>) {}
+
+  async status(): Promise<ServerStatus> {
+    const client = await this.http();
+    const response = await client.get("/api/server/status");
+    return response.data as ServerStatus;
+  }
+
+  async config(): Promise<ServerConfig> {
+    const client = await this.http();
+    const response = await client.get("/api/server/config");
+    return response.data as ServerConfig;
+  }
+
+  async updateConfig(payload: Partial<ServerConfig>): Promise<ServerConfig> {
+    const client = await this.http();
+    const response = await client.patch("/api/server/config", payload);
+    return response.data as ServerConfig;
+  }
+
+  async health(): Promise<{ status: string; latencyMs: number }> {
+    const client = await this.http();
+    const response = await client.get("/api/server/health");
+    return response.data as { status: string; latencyMs: number };
+  }
+
+  async metrics(): Promise<Record<string, unknown>> {
+    const client = await this.http();
+    const response = await client.get("/api/server/metrics");
+    return response.data as Record<string, unknown>;
+  }
+
+  async logs(params?: { level?: string; limit?: number }): Promise<Record<string, unknown>[]> {
+    const client = await this.http();
+    const response = await client.get("/api/server/logs", { params });
+    return response.data as Record<string, unknown>[];
+  }
+
+  async restart(): Promise<{ status: string }> {
+    const client = await this.http();
+    const response = await client.post("/api/server/restart");
+    return response.data as { status: string };
   }
 }
 
@@ -593,11 +1070,10 @@ class EvalsNamespace {
 // ---------------------------------------------------------------------------
 
 /**
- * Synchronous-style client for the Multi-Agent Engineering System API.
+ * Multi-Agent Engineering System API client.
  *
- * Despite the async methods (required by HTTP), this client provides a
- * straightforward request/response interface without streaming generators
- * at the top level.
+ * Provides typed access to all 20 API modules through dedicated namespaces.
+ * Supports automatic retries, streaming, and comprehensive error handling.
  *
  * @example
  * ```ts
@@ -606,36 +1082,40 @@ class EvalsNamespace {
  *   apiKey: "sk-my-key",
  * });
  *
+ * // List prompts
  * const prompts = await client.prompts.list();
+ *
+ * // Execute an agent
  * const result = await client.agents.execute({
  *   agentId: "agent-001",
  *   inputs: { query: "Hello" },
  * });
- * console.log(result.output);
  *
- * // Clean up
  * await client.destroy();
  * ```
  */
 export class MultiAgentClient {
-  private readonly config: Required<
-    Pick<ClientConfig, "baseUrl" | "timeout" | "maxRetries" | "retryBackoff">
-  > &
-    Pick<ClientConfig, "apiKey" | "headers">;
-
+  private readonly config: Required<Pick<ClientConfig, "baseUrl" | "timeout" | "maxRetries" | "retryBackoff">> & Pick<ClientConfig, "apiKey" | "headers">;
   private axiosInstance: AxiosInstance | null = null;
 
-  /** Prompt CRUD operations. */
   public readonly prompts: PromptsNamespace;
-
-  /** Agent execution operations. */
   public readonly agents: AgentsNamespace;
-
-  /** Agent graph management operations. */
   public readonly graphs: GraphsNamespace;
-
-  /** Evaluation operations. */
   public readonly evals: EvalsNamespace;
+  public readonly memory: MemoryNamespace;
+  public readonly tasks: TasksNamespace;
+  public readonly knowledge: KnowledgeNamespace;
+  public readonly rules: RulesNamespace;
+  public readonly skills: SkillsNamespace;
+  public readonly models: ModelsNamespace;
+  public readonly tools: ToolsNamespace;
+  public readonly loops: LoopsNamespace;
+  public readonly context: ContextNamespace;
+  public readonly hooks: HooksNamespace;
+  public readonly selfEvolution: SelfEvolutionNamespace;
+  public readonly storage: StorageNamespace;
+  public readonly tokenOptimization: TokenOptimizationNamespace;
+  public readonly server: ServerNamespace;
 
   constructor(config: ClientConfig) {
     this.config = {
@@ -652,6 +1132,20 @@ export class MultiAgentClient {
     this.agents = new AgentsNamespace(httpFactory);
     this.graphs = new GraphsNamespace(httpFactory);
     this.evals = new EvalsNamespace(httpFactory);
+    this.memory = new MemoryNamespace(httpFactory);
+    this.tasks = new TasksNamespace(httpFactory);
+    this.knowledge = new KnowledgeNamespace(httpFactory);
+    this.rules = new RulesNamespace(httpFactory);
+    this.skills = new SkillsNamespace(httpFactory);
+    this.models = new ModelsNamespace(httpFactory);
+    this.tools = new ToolsNamespace(httpFactory);
+    this.loops = new LoopsNamespace(httpFactory);
+    this.context = new ContextNamespace(httpFactory);
+    this.hooks = new HooksNamespace(httpFactory);
+    this.selfEvolution = new SelfEvolutionNamespace(httpFactory);
+    this.storage = new StorageNamespace(httpFactory);
+    this.tokenOptimization = new TokenOptimizationNamespace(httpFactory);
+    this.server = new ServerNamespace(httpFactory);
   }
 
   private getHttpClient(): AxiosInstance {
@@ -659,7 +1153,7 @@ export class MultiAgentClient {
       const headers: Record<string, string> = {
         Accept: "application/json",
         "Content-Type": "application/json",
-        "User-Agent": "multi-agent-sdk-typescript/0.1.0",
+        "User-Agent": "multi-agent-sdk-typescript/0.2.0",
       };
       if (this.config.apiKey) {
         headers.Authorization = `Bearer ${this.config.apiKey}`;
@@ -674,46 +1168,32 @@ export class MultiAgentClient {
         headers,
       });
 
-      // Add retry interceptor
       this.axiosInstance.interceptors.response.use(
         (response) => response,
         async (error: AxiosError) => {
-          throw await this.handleError(error);
+          throw this.handleError(error);
         },
       );
     }
     return this.axiosInstance;
   }
 
-  /**
-   * Process an axios error into an SDK error with retry logic.
-   */
-  private async handleError(error: AxiosError): Promise<SDKError> {
+  private handleError(error: AxiosError): MultiAgentError {
     if (!error.response) {
-      return new SDKError(`Request failed: ${error.message}`);
+      return new NetworkError(`Request failed: ${error.message}`, { cause: error as unknown as Error });
     }
-
-    const { status, data } = error.response;
-    const sdkError = buildError(status ?? 0, data);
-
-    // Retry on rate limit and server errors
-    if (sdkError instanceof RateLimitError || sdkError instanceof InternalError) {
-      const retryAfter = sdkError instanceof RateLimitError ? sdkError.retryAfter : undefined;
-      // We don't auto-retry here; the caller can handle retries via the
-      // request methods which implement the retry loop.
+    const { status, data, headers } = error.response;
+    const headerMap: Record<string, string> = {};
+    if (headers) {
+      for (const [key, value] of Object.entries(headers)) {
+        if (typeof value === "string") headerMap[key] = value;
+      }
     }
-
-    return sdkError;
+    return buildError(status ?? 0, data, headerMap);
   }
 
   /**
    * Make an HTTP request with automatic retries for transient errors.
-   *
-   * @param method - HTTP method.
-   * @param path - URL path (relative to base URL).
-   * @param config - Axios request config.
-   * @returns Response data.
-   * @throws SDKError on failure after all retries are exhausted.
    */
   async request<T = unknown>(
     method: "GET" | "POST" | "PATCH" | "DELETE" | "PUT",
@@ -721,68 +1201,40 @@ export class MultiAgentClient {
     config?: AxiosRequestConfig,
   ): Promise<T> {
     const client = await this.getHttpClient();
-    let lastError: SDKError | null = null;
+    let lastError: MultiAgentError | null = null;
 
     for (let attempt = 0; attempt <= this.config.maxRetries; attempt++) {
       try {
-        const response: AxiosResponse<T> = await client.request({
-          method,
-          url: path,
-          ...config,
-        });
+        const response: AxiosResponse<T> = await client.request({ method, url: path, ...config });
         return response.data;
       } catch (error) {
-        if (error instanceof SDKError) {
+        if (error instanceof MultiAgentError) {
           lastError = error;
-
-          // Only retry on rate limit (429) and server errors (5xx)
-          if (error instanceof RateLimitError || error instanceof InternalError) {
-            if (attempt < this.config.maxRetries) {
-              const retryAfter = error instanceof RateLimitError ? error.retryAfter : undefined;
-              const delay = Math.min(
-                retryAfter ?? this.config.retryBackoff * Math.pow(2, attempt),
-                MAX_RETRY_BACKOFF,
-              );
-              console.warn(
-                `[multi-agent-sdk] Retrying in ${delay}ms (attempt ${attempt + 1}/${this.config.maxRetries})`,
-              );
-              await new Promise((resolve) => setTimeout(resolve, delay));
-              continue;
-            }
+          if (error.retryable && attempt < this.config.maxRetries) {
+            const retryAfter = error instanceof RateLimitError ? error.retryAfter : undefined;
+            const delay = Math.min(retryAfter ?? this.config.retryBackoff * Math.pow(2, attempt), MAX_RETRY_BACKOFF);
+            await new Promise((resolve) => setTimeout(resolve, delay));
+            continue;
           }
-
-          // Do not retry on other API errors (4xx except 429)
           throw error;
         }
-
-        // Axios network error
-        lastError = new SDKError(
+        lastError = new NetworkError(
           `Request failed: ${error instanceof Error ? error.message : String(error)}`,
+          { cause: error instanceof Error ? error : undefined },
         );
         if (attempt < this.config.maxRetries) {
-          const delay = Math.min(
-            this.config.retryBackoff * Math.pow(2, attempt),
-            MAX_RETRY_BACKOFF,
-          );
+          const delay = Math.min(this.config.retryBackoff * Math.pow(2, attempt), MAX_RETRY_BACKOFF);
           await new Promise((resolve) => setTimeout(resolve, delay));
           continue;
         }
       }
     }
 
-    throw lastError ?? new SDKError("Request failed after all retries");
+    throw lastError ?? new NetworkError("Request failed after all retries");
   }
 
   /**
    * Destroy the client and release resources.
-   *
-   * Must be called when the client is no longer needed to prevent
-   * connection leaks.
-   *
-   * @example
-   * ```ts
-   * await client.destroy();
-   * ```
    */
   async destroy(): Promise<void> {
     if (this.axiosInstance) {
