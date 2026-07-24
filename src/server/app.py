@@ -537,7 +537,7 @@ def _add_system_routes(app: FastAPI) -> None:
     """Add health, readiness, metrics, and metadata endpoints."""
 
     @app.get("/health", tags=["System"], summary="Liveness check")
-    async def health_check() -> dict[str, Any]:
+    async def health_check():
         """Return simple liveness signal."""
         return {
             "status": "healthy",
@@ -546,7 +546,7 @@ def _add_system_routes(app: FastAPI) -> None:
         }
 
     @app.get("/ready", tags=["System"], summary="Readiness check")
-    async def readiness_check() -> JSONResponse | dict[str, Any]:
+    async def readiness_check():
         """Return readiness status including dependency checks."""
         checks: dict[str, str] = {}
 

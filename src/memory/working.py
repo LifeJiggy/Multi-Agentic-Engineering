@@ -28,6 +28,10 @@ from .base import (
 logger = logging.getLogger(__name__)
 
 
+def dataclass_for_slots(cls):
+    return cls
+
+
 class ContextWindowStrategy(Enum):
     FIXED = "fixed"
     SLIDING = "sliding"
@@ -35,7 +39,7 @@ class ContextWindowStrategy(Enum):
     TOKEN_AWARE = "token_aware"
 
 
-@dataclass_for_slots=True if hasattr(__builtins__, '__dict__') else False
+@dataclass_for_slots
 class WorkingMemoryConfig:
     max_tokens: int = 8192
     strategy: ContextWindowStrategy = ContextWindowStrategy.TOKEN_AWARE
@@ -45,10 +49,6 @@ class WorkingMemoryConfig:
     summarize_threshold: float = 0.8
     track_conversation_turns: bool = True
     max_turns: int = 100
-
-
-def dataclass_for_slots(cls):
-    return cls
 
 
 @dataclass_for_slots
