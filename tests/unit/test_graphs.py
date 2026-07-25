@@ -20,7 +20,7 @@ from src.graphs.engine import (
 )
 from src.graphs.dsl import (
     DSLNodeDefinition,
-    DSLSchema,
+    DSLGraphDefinition,
     DSLParseError,
     DSLValidationError,
 )
@@ -127,20 +127,20 @@ class TestDSLNodeDefinition:
         assert node.timeout_seconds is None
 
 
-class TestDSLSchema:
+class TestDSLGraphDefinition:
     def test_creation(self):
-        schema = DSLSchema(
+        schema = DSLGraphDefinition(
             graph_id="g1",
-            nodes=[DSLNodeDefinition(node_id="n1")],
+            nodes={"n1": DSLNodeDefinition(node_id="n1")},
             edges=[],
         )
         assert schema.graph_id == "g1"
         assert len(schema.nodes) == 1
 
 
-class TestDSLParser:
+class TestGraphDSLParser:
     def test_parse_json_graph(self):
-        from src.graphs.dsl import DSLParser
+        from src.graphs.dsl import GraphDSLParser
         definition = {
             "graph_id": "test_graph",
             "nodes": [
@@ -151,19 +151,19 @@ class TestDSLParser:
                 {"source": "start", "target": "end"},
             ],
         }
-        parser = DSLParser()
+        parser = GraphDSLParser()
         schema = parser.parse(json.dumps(definition), format="json")
         assert schema.graph_id == "test_graph"
         assert len(schema.nodes) == 2
 
     def test_parse_invalid_json(self):
-        from src.graphs.dsl import DSLParser
-        parser = DSLParser()
+        from src.graphs.dsl import GraphDSLParser
+        parser = GraphDSLParser()
         with pytest.raises(DSLParseError):
             parser.parse("not valid json {{{", format="json")
 
     def test_variable_interpolation(self):
-        from src.graphs.dsl import DSLParser
+        from src.graphs.dsl import GraphDSLParser
         definition = {
             "graph_id": "test",
             "variables": {"model": "gpt-4"},
@@ -172,7 +172,7 @@ class TestDSLParser:
             ],
             "edges": [],
         }
-        parser = DSLParser()
+        parser = GraphDSLParser()
         schema = parser.parse(json.dumps(definition), format="json")
         assert schema.nodes[0].parameters["model"] == "gpt-4"
 

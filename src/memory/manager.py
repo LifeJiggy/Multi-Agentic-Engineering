@@ -12,6 +12,7 @@ import logging
 import threading
 import time
 import uuid
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
@@ -78,7 +79,7 @@ class MemoryMetrics:
     total_promotions: int = 0
     avg_retrieve_latency_ms: float = 0.0
     avg_search_latency_ms: float = 0.0
-    tier_hit_rates: Dict[str, float] = {}
+    tier_hit_rates: Dict[str, float] = field(default_factory=dict)
     last_consolidation: Optional[datetime] = None
     memory_size_bytes: int = 0
 

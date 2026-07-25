@@ -24,9 +24,9 @@ from src.graphs.engine import (
     NodeExecutionRecord,
     RetryPolicy,
 )
-from src.graphs.dsl import DSLParser, DSLNodeDefinition
+from src.graphs.dsl import GraphDSLParser, DSLNodeDefinition
 from src.graphs.router import ComparisonOp, RouteAction, RouteCondition
-from src.graphs.state import GraphStateManager, StateScope
+from src.graphs.state import GraphState, StateScope
 from src.graphs.validator import GraphValidator
 from tests.conftest import SimpleTestAgent, MockTool
 
@@ -116,7 +116,7 @@ class TestGraphDSLAgentIntegration:
                 {"source": "executor", "target": "reviewer"},
             ],
         }
-        parser = DSLParser()
+        parser = GraphDSLParser()
         schema = parser.parse(json.dumps(definition), format="json")
         assert schema.graph_id == "agent_graph"
         assert len(schema.nodes) == 3
@@ -136,7 +136,7 @@ class TestGraphDSLAgentIntegration:
                 {"source": "start", "target": "low_priority", "condition": {"field": "priority", "op": "<", "value": 8}},
             ],
         }
-        parser = DSLParser()
+        parser = GraphDSLParser()
         schema = parser.parse(json.dumps(definition), format="json")
         assert len(schema.edges) == 2
 
@@ -207,7 +207,7 @@ class TestConditionalRouting:
 class TestGraphStateWithAgents:
     def test_shared_state_between_nodes(self):
         """Nodes can share state through the graph state manager."""
-        mgr = GraphStateManager()
+        mgr = GraphState()
 
         # Node 1 writes output
         mgr.set_global("step1_output", "analysis complete")
@@ -218,7 +218,7 @@ class TestGraphStateWithAgents:
 
     def test_node_scoped_state(self):
         """Each agent node has its own scoped state."""
-        mgr = GraphStateManager()
+        mgr = GraphState()
 
         mgr.set_node("agent_1", "memory", {"task": "analyze"})
         mgr.set_node("agent_2", "memory", {"task": "synthesize"})
@@ -228,7 +228,7 @@ class TestGraphStateWithAgents:
 
     def test_state_transformation(self):
         """State transformations track changes across agent steps."""
-        mgr = GraphStateManager()
+        mgr = GraphState()
 
         mgr.set_global("step", 0)
         mgr.set_global("step", 1)
@@ -239,7 +239,7 @@ class TestGraphStateWithAgents:
 
     def test_state_diff(self):
         """State diff shows changes between snapshots."""
-        mgr = GraphStateManager()
+        mgr = GraphState()
 
         mgr.set_global("counter", 0)
         snap1 = mgr.create_snapshot()
